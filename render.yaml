@@ -1,0 +1,68 @@
+services:
+  - type: web
+    name: tentkart-staging-api
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: staging
+    autoDeploy: true
+    buildCommand: npm ci && npm run build --workspace=@tentkart/server
+    startCommand: npm run start --workspace=@tentkart/server
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: staging
+      - key: ALLOW_STANDALONE_MONGO_FALLBACK
+        value: "false"
+      - key: ENABLE_SWAGGER_DOCS
+        value: "false"
+      - key: DEMO_MODE_ENABLED
+        value: "true"
+      - key: DEMO_ALLOWED_DB_NAMES
+        value: tentkart_staging,tentkart_demo
+      - key: CORS_ORIGIN
+        value: https://tentkart-staging.vercel.app
+      - key: PLATFORM_DEFAULT_TIMEZONE
+        value: Asia/Kolkata
+      - key: DEFAULT_COMMISSION_BPS
+        value: "1000"
+      - key: DEFAULT_ADVANCE_PERCENT
+        value: "30"
+      - key: DEFAULT_GST_RATE_BPS
+        value: "1800"
+      - key: HOLD_DURATION_MINUTES
+        value: "15"
+      - key: PENDING_PAYMENT_DEADLINE_MINUTES
+        value: "15"
+      - key: DEFAULT_VENDOR_APPROVAL_SLA_HOURS
+        value: "12"
+      - key: MAX_BOOKING_DURATION_DAYS
+        value: "30"
+      - key: MAX_ADVANCE_BOOKING_DAYS
+        value: "365"
+      - key: ROAD_DETOUR_MULTIPLIER_BPS
+        value: "12500"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: COOKIE_SECRET
+        sync: false
+      - key: KYC_ENCRYPTION_KEY
+        sync: false
+      - key: DEMO_CUSTOMER_PASSWORD
+        sync: false
+      - key: DEMO_VENDOR_PASSWORD
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

@@ -1,0 +1,36 @@
+import { Clock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+
+export function VendorPlaceholderPage({
+  title,
+  phaseLabel,
+  description,
+}: {
+  title: string;
+  phaseLabel: string;
+  description: string;
+}) {
+  return (
+    <Card className="mx-auto max-w-2xl p-8 text-center">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+        <Clock className="h-6 w-6" />
+      </div>
+      <div className="mt-4 flex justify-center">
+        <Badge tone="warning">Scheduled for {phaseLabel}</Badge>
+      </div>
+      <h2 className="mt-3 text-xl font-bold text-brand-ink">{title}</h2>
+      <p className="mt-2 text-sm text-zinc-600">{description}</p>
+      <div className="mt-6 flex justify-center gap-3">
+        <Link to="/vendor">
+          <Button variant="outline">Back to Vendor Dashboard</Button>
+        </Link>
+        <Link to="/vendor/equipment">
+          <Button>Manage Equipment Catalogue</Button>
+        </Link>
+      </div>
+    </Card>
+  );
+}

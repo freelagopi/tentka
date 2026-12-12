@@ -1,0 +1,43 @@
+{
+  "name": "tentkart-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TentKart — Multi-Vendor Tent House & Event Equipment Rental Marketplace",
+  "engines": {
+    "node": ">=20.11.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev:db && concurrently -n API,WEB -c blue,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:db": "npm run db:rs --workspace=@tentkart/server",
+    "seed:dev": "npm run seed:dev --workspace=@tentkart/server",
+    "seed:demo": "npm run seed:demo --workspace=@tentkart/server",
+    "seed:admin": "npm run seed:admin --workspace=@tentkart/server",
+    "dev:server": "npm run dev --workspace=@tentkart/server",
+    "dev:client": "npm run dev --workspace=@tentkart/client",
+    "build": "npm run build --workspace=@tentkart/server && npm run build --workspace=@tentkart/client",
+    "typecheck": "npm run typecheck --workspace=@tentkart/server && npm run typecheck --workspace=@tentkart/client",
+    "lint": "eslint .",
+    "format": "prettier --write \"client/src/**/*.{ts,tsx,css}\" \"server/src/**/*.ts\" \"server/tests/**/*.ts\"",
+    "format:check": "prettier --check \"client/src/**/*.{ts,tsx,css}\" \"server/src/**/*.ts\" \"server/tests/**/*.ts\"",
+    "test": "npm run test --workspace=@tentkart/server && npm run test --workspace=@tentkart/client",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:install": "npx playwright install chromium"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript-eslint": "^8.20.0"
+  }
+}
