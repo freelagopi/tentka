@@ -23,7 +23,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://tentkart-staging-api.onrender.com/api/:path*"
+      "destination": "https://tentka.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/|assets/|favicon\\.ico|robots\\.txt|.*\\.(?:js|css|png|jpg|jpeg|svg|webp|ico|woff2?|map)).*)",
