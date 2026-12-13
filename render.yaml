@@ -23,7 +23,7 @@ services:
       - key: DEMO_ALLOWED_DB_NAMES
         value: tentkart_staging,tentkart_demo
       - key: CORS_ORIGIN
-        value: https://tentkart-staging.vercel.app
+        value: https://tentka.vercel.app,https://tentkart-staging.vercel.app
       - key: PLATFORM_DEFAULT_TIMEZONE
         value: Asia/Kolkata
       - key: DEFAULT_COMMISSION_BPS
@@ -47,13 +47,13 @@ services:
       - key: MONGO_URI
         sync: false
       - key: JWT_ACCESS_SECRET
-        sync: false
+        generateValue: true
       - key: JWT_REFRESH_SECRET
-        sync: false
+        generateValue: true
       - key: COOKIE_SECRET
-        sync: false
+        generateValue: true
       - key: KYC_ENCRYPTION_KEY
-        sync: false
+        generateValue: true
       - key: DEMO_CUSTOMER_PASSWORD
         sync: false
       - key: DEMO_VENDOR_PASSWORD
