@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
+import { Skeleton } from '@/components/ui/Skeleton';
 import {
   fetchVendorQuotations,
   getQuotationStatusTone,
@@ -129,19 +132,20 @@ export function VendorQuotationsPage() {
 
       {quotationsQuery.isLoading ? (
         <div className="space-y-3">
-          {[1, 2].map((i) => (
-            <Card key={i} className="h-32 animate-pulse bg-zinc-100" />
-          ))}
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
         </div>
+      ) : quotationsQuery.isError ? (
+        <ErrorState
+          title="Could not load vendor quotations"
+          onRetry={() => void quotationsQuery.refetch()}
+        />
       ) : !quotationsQuery.data || quotationsQuery.data.items.length === 0 ? (
-        <Card className="p-10 text-center">
-          <FileSpreadsheet className="mx-auto h-10 w-10 text-zinc-400" />
-          <h2 className="mt-3 text-base font-bold text-brand-ink">No quotation requests yet</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Customers visiting your TentKart storefront can send itemized custom event inquiries
-            here.
-          </p>
-        </Card>
+        <EmptyState
+          icon={<FileSpreadsheet className="h-6 w-6" />}
+          title="No quotation requests yet"
+          description="Customers visiting your TentKart storefront can send itemized custom event inquiries here."
+        />
       ) : (
         <div className="space-y-4">
           {quotationsQuery.data.items.map((quote) => {

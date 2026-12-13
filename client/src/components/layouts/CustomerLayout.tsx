@@ -20,17 +20,17 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { logoutRequest } from '@/features/auth/authApi';
 import { cn } from '@/lib/cn';
+import { formatPaiseToINR } from '@/lib/format';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { computeCartEstimate, useCartStore } from '@/stores/useCartStore';
+import { useLocationStore } from '@/stores/useLocationStore';
+import { useToastStore } from '@/stores/useToastStore';
 
 const LocationPickerModal = lazy(() =>
   import('@/features/marketplace/components/LocationPickerModal').then((m) => ({
     default: m.LocationPickerModal,
   })),
 );
-import { formatPaiseToINR } from '@/lib/format';
-import { useAuthStore } from '@/stores/useAuthStore';
-import { computeCartEstimate, useCartStore } from '@/stores/useCartStore';
-import { useLocationStore } from '@/stores/useLocationStore';
-import { useToastStore } from '@/stores/useToastStore';
 
 export function CustomerLayout() {
   const { city, locality, eventStartDate, eventEndDate, searchQuery, setDates, setSearchQuery } =
@@ -72,26 +72,28 @@ export function CustomerLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-canvas text-brand-ink">
-      {/* Top Sticky Zomato-Inspired Discovery Header */}
+      {/* Top Sticky Discovery Header */}
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface-card/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <TentKartLogo subtitle="Event Infrastructure Marketplace" />
-            <DemoModeBadge />
+            <div className="hidden sm:block">
+              <DemoModeBadge />
+            </div>
           </div>
 
           {/* Desktop Integrated Location | Dates | Search Pill */}
           <form
             onSubmit={handleSearchSubmit}
-            className="hidden flex-1 max-w-xl items-center rounded-2xl border border-border-subtle bg-surface-canvas px-3 py-1.5 shadow-2xs lg:flex"
+            className="hidden max-w-xl flex-1 items-center rounded-2xl border border-border-subtle bg-surface-canvas px-3 py-1.5 shadow-2xs transition-colors focus-within:border-brand-primary/60 lg:flex"
           >
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="flex items-center gap-1.5 border-r border-border-subtle pr-3 text-left hover:text-brand-primary cursor-pointer"
+              className="flex items-center gap-1.5 border-r border-border-subtle pr-3 text-left transition-colors hover:text-brand-primary cursor-pointer"
             >
               <MapPin className="h-4 w-4 shrink-0 text-brand-primary" />
-              <span className="truncate text-xs font-medium text-brand-ink max-w-28">
+              <span className="max-w-28 truncate text-xs font-semibold text-brand-ink">
                 {locality}, {city}
               </span>
             </button>
@@ -131,18 +133,24 @@ export function CustomerLayout() {
                 placeholder="Search pandals, chairs, vendors..."
                 className="w-full bg-transparent text-xs text-brand-ink placeholder:text-zinc-400 focus:outline-none"
               />
+              <button
+                type="submit"
+                className="rounded-lg bg-brand-primary px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-brand-primary-hover cursor-pointer"
+              >
+                Go
+              </button>
             </div>
           </form>
 
           {/* Role-Based Navigation & Cart */}
-          <nav className="hidden items-center gap-2 md:flex" aria-label="Primary navigation">
+          <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary navigation">
             <Link
               to="/search"
               className={cn(
-                'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                'rounded-xl px-3 py-1.5 text-sm font-medium transition-colors',
                 location.pathname === '/search'
                   ? 'bg-brand-primary-soft text-brand-primary'
-                  : 'text-zinc-600 hover:text-brand-ink',
+                  : 'text-zinc-600 hover:bg-zinc-100 hover:text-brand-ink',
               )}
             >
               Discover
@@ -152,7 +160,7 @@ export function CustomerLayout() {
               to="/cart"
               aria-label={`Cart (${cartItems.length} items)`}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors',
                 location.pathname === '/cart'
                   ? 'bg-brand-primary-soft text-brand-primary'
                   : 'text-zinc-700 hover:bg-zinc-100',
@@ -167,7 +175,7 @@ export function CustomerLayout() {
               <>
                 <Link
                   to="/register/vendor"
-                  className="hidden items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100 hover:text-brand-ink xl:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-brand-ink xl:inline-flex"
                 >
                   <Store className="h-4 w-4" />
                   Partner
@@ -189,7 +197,7 @@ export function CustomerLayout() {
                     <Link
                       to="/bookings"
                       className={cn(
-                        'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                        'rounded-xl px-2.5 py-1.5 text-sm font-medium transition-colors',
                         location.pathname.startsWith('/bookings')
                           ? 'bg-brand-primary-soft text-brand-primary'
                           : 'text-zinc-700 hover:bg-zinc-100',
@@ -200,7 +208,7 @@ export function CustomerLayout() {
                     <Link
                       to="/quotations"
                       className={cn(
-                        'rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                        'rounded-xl px-2.5 py-1.5 text-sm font-medium transition-colors',
                         location.pathname.startsWith('/quotations')
                           ? 'bg-brand-primary-soft text-brand-primary'
                           : 'text-zinc-700 hover:bg-zinc-100',
@@ -213,7 +221,7 @@ export function CustomerLayout() {
                 {user?.role === 'VENDOR' && (
                   <Link
                     to="/vendor"
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
                   >
                     <Store className="h-4 w-4 text-brand-secondary" />
                     Vendor Hub
@@ -222,7 +230,7 @@ export function CustomerLayout() {
                 {user?.role === 'SUPER_ADMIN' && (
                   <Link
                     to="/admin"
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
                   >
                     <ShieldCheck className="h-4 w-4 text-brand-primary" />
                     Admin
@@ -231,7 +239,7 @@ export function CustomerLayout() {
                 <Link
                   to="/profile"
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                    'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors',
                     location.pathname === '/profile'
                       ? 'bg-brand-primary-soft text-brand-primary'
                       : 'text-zinc-700 hover:bg-zinc-100',
@@ -248,11 +256,11 @@ export function CustomerLayout() {
           </nav>
 
           {/* Mobile Controls */}
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-1.5 md:hidden">
             <Link
               to="/cart"
               aria-label={`Mobile Cart (${cartItems.length} items)`}
-              className="relative rounded-lg p-2 text-brand-ink hover:bg-zinc-100"
+              className="relative rounded-xl p-2 text-brand-ink hover:bg-zinc-100"
             >
               <ShoppingCart className="h-5 w-5" />
               {cartItems.length > 0 && (
@@ -281,17 +289,17 @@ export function CustomerLayout() {
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="flex items-center gap-1.5 text-xs font-medium text-brand-ink cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-semibold text-brand-ink cursor-pointer"
             >
               <MapPin className="h-3.5 w-3.5 text-brand-primary" />
               {locality}, {city}
             </button>
             <span className="text-zinc-300">|</span>
-            <div className="text-xs text-zinc-600">
-              {eventStartDate} to {eventEndDate}
-            </div>
+            <span className="text-xs text-zinc-600">
+              {eventStartDate} – {eventEndDate}
+            </span>
             <div className="mt-1 flex w-full items-center gap-2 border-t border-border-subtle pt-2 sm:mt-0 sm:w-auto sm:flex-1 sm:border-t-0 sm:pt-0">
-              <Search className="h-3.5 w-3.5 text-zinc-400" />
+              <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
               <input
                 type="text"
                 aria-label="Search marketplace mobile"
@@ -307,25 +315,28 @@ export function CustomerLayout() {
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
           <div className="border-t border-border-subtle bg-surface-card px-4 py-3 md:hidden">
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
+              <div className="pb-1">
+                <DemoModeBadge />
+              </div>
               <Link
                 to="/"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
               >
                 Home
               </Link>
               <Link
                 to="/search"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
               >
                 Discover &amp; Filter Vendors
               </Link>
               <Link
                 to="/cart"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
               >
                 Draft Cart ({cartItems.length})
               </Link>
@@ -334,21 +345,21 @@ export function CustomerLayout() {
                   <Link
                     to="/login"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                    className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                   >
                     Sign In
                   </Link>
                   <Link
                     to="/register"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                    className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                   >
                     Create Customer Account
                   </Link>
                   <Link
                     to="/register/vendor"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg px-3 py-2 text-sm font-medium text-brand-secondary hover:bg-zinc-100"
+                    className="rounded-xl px-3 py-2 text-sm font-medium text-brand-secondary hover:bg-zinc-100"
                   >
                     Register Tent House (Vendor)
                   </Link>
@@ -360,14 +371,14 @@ export function CustomerLayout() {
                       <Link
                         to="/bookings"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                        className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                       >
                         My Bookings
                       </Link>
                       <Link
                         to="/quotations"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                        className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                       >
                         My Quotations
                       </Link>
@@ -377,7 +388,7 @@ export function CustomerLayout() {
                     <Link
                       to="/vendor"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                      className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                     >
                       Vendor Hub Portal
                     </Link>
@@ -386,7 +397,7 @@ export function CustomerLayout() {
                     <Link
                       to="/admin"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                      className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                     >
                       Super Admin Console
                     </Link>
@@ -394,14 +405,14 @@ export function CustomerLayout() {
                   <Link
                     to="/profile"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-zinc-100"
+                    className="rounded-xl px-3 py-2 text-sm font-medium hover:bg-zinc-100"
                   >
                     My Profile ({user?.role})
                   </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="rounded-lg px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                    className="rounded-xl px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50 cursor-pointer"
                   >
                     Sign Out
                   </button>
@@ -419,36 +430,102 @@ export function CustomerLayout() {
       </main>
 
       {/* Mobile Sticky Bottom Cart Bar */}
-      {cartItems.length > 0 && location.pathname !== '/cart' && (
-        <div className="sticky bottom-0 z-20 border-t border-border-subtle bg-surface-card px-4 py-3 shadow-lg md:hidden">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-brand-ink">
-                {cartItems.length} item(s) • Est.{' '}
-                {formatPaiseToINR(cartEstimate.estimatedGrandTotalPaise)}
-              </p>
-              <p className="truncate text-[11px] text-zinc-500">
-                {cartVendor?.businessName} (Estimate only)
+      {cartItems.length > 0 &&
+        location.pathname !== '/cart' &&
+        location.pathname !== '/checkout' && (
+          <div className="sticky bottom-0 z-20 border-t border-border-subtle bg-surface-card/95 px-4 py-3 shadow-lg backdrop-blur-xs md:hidden">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-brand-ink">
+                  {cartItems.length} item(s) • Est.{' '}
+                  {formatPaiseToINR(cartEstimate.estimatedGrandTotalPaise)}
+                </p>
+                <p className="truncate text-[11px] text-zinc-500">
+                  {cartVendor?.businessName} (Estimate only)
+                </p>
+              </div>
+              <Link to="/cart">
+                <Button size="sm">View Cart</Button>
+              </Link>
+            </div>
+          </div>
+        )}
+
+      {/* Professional Multi-Column Marketplace Footer */}
+      <footer className="border-t border-border-subtle bg-surface-card">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-3">
+              <TentKartLogo subtitle="Event Infrastructure Marketplace" />
+              <p className="text-xs leading-relaxed text-zinc-500">
+                Connecting Indian households, wedding planners, and corporate organizers with
+                verified tent houses, pandals, catering vessels, seating, and lighting partners.
               </p>
             </div>
-            <Link to="/cart">
-              <Button size="sm">View Cart</Button>
-            </Link>
-          </div>
-        </div>
-      )}
 
-      <footer className="border-t border-border-subtle bg-surface-card py-6">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:px-6">
-          <p>
-            © {new Date().getFullYear()} TentKart Technologies India. All amounts calculated in INR
-            (paise precision).
-          </p>
-          <div className="flex items-center gap-4">
-            <span>Timezone: Asia/Kolkata</span>
-            <Link to="/register/vendor" className="font-medium text-brand-primary hover:underline">
-              List Your Tent House
-            </Link>
+            <div className="space-y-2.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-brand-ink">Marketplace</p>
+              <ul className="space-y-2 text-zinc-600">
+                <li>
+                  <Link to="/" className="hover:text-brand-primary hover:underline">
+                    Home Discovery
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/search" className="hover:text-brand-primary hover:underline">
+                    Search Nearby Tent Houses
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/cart" className="hover:text-brand-primary hover:underline">
+                    Rental Cart &amp; Checkout
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/bookings" className="hover:text-brand-primary hover:underline">
+                    Track My Bookings
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-brand-ink">Partner Portals</p>
+              <ul className="space-y-2 text-zinc-600">
+                <li>
+                  <Link to="/register/vendor" className="hover:text-brand-primary hover:underline">
+                    Become a Tent House Partner
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login" className="hover:text-brand-primary hover:underline">
+                    Vendor &amp; Customer Sign In
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/quotations" className="hover:text-brand-primary hover:underline">
+                    Custom Event Quotations
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <p className="font-bold uppercase tracking-wider text-brand-ink">
+                Governance &amp; Standards
+              </p>
+              <ul className="space-y-2 text-zinc-500">
+                <li>Currency: INR (₹) integer paise precision</li>
+                <li>Default Calendar Timezone: Asia/Kolkata</li>
+                <li>Separate refundable security deposit ledger</li>
+                <li>Online payments (Razorpay): Phase 7 Coming Soon</li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-border-subtle pt-5 text-xs text-zinc-500 sm:flex-row sm:items-center">
+            <p>© {new Date().getFullYear()} TentKart Technologies India. All rights reserved.</p>
+            <p>Phases 1–6 Active • Multi-Tenant RBAC &amp; Atomic Inventory Reservations</p>
           </div>
         </div>
       </footer>

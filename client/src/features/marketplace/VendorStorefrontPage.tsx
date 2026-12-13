@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  ArrowRight,
   BadgeCheck,
   Calendar,
   Clock,
@@ -10,6 +11,7 @@ import {
   Package,
   Plus,
   ShoppingBag,
+  ShoppingCart,
   Star,
   Truck,
 } from 'lucide-react';
@@ -20,13 +22,16 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Select } from '@/components/ui/Select';
+import { Skeleton, SkeletonCardGrid } from '@/components/ui/Skeleton';
+import { Textarea } from '@/components/ui/Textarea';
 import { createQuotationRequest } from '@/features/bookings/bookingApi';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { formatPaiseToINR } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { CartItem, CartVendorInfo, useCartStore } from '@/stores/useCartStore';
+import { CartItem, CartVendorInfo, computeCartEstimate, useCartStore } from '@/stores/useCartStore';
 import { useLocationStore } from '@/stores/useLocationStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { EquipmentImage } from './components/EquipmentImage';
@@ -39,6 +44,8 @@ export function VendorStorefrontPage() {
   const { city, locality, lat, lng, eventStartDate, eventEndDate, setDates } = useLocationStore();
   const {
     vendor: cartVendor,
+    eventStartDate: cartStart,
+    eventEndDate: cartEnd,
     attemptAddItem,
     replaceCartWithItem,
     items: cartItems,
@@ -55,12 +62,31 @@ export function VendorStorefrontPage() {
   const [quoteNotes, setQuoteNotes] = useState('');
   const [quoteSelectedEquipmentId, setQuoteSelectedEquipmentId] = useState('');
   const [quoteSelectedQty, setQuoteSelectedQty] = useState(10);
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    vendor: CartVendorInfo;
+    item: CartItem;
+    existingVendorName: string;
+    newVendorName: string;
+  } | null>(null);
+
+  const storefrontQuery = useQuery({
+    queryKey: ['vendor-storefront', slug, eventStartDate, eventEndDate, activeCategoryId],
+    queryFn: () =>
+      fetchVendorStorefront(slug, {
+        startDate: eventStartDate,
+        endDate: eventEndDate,
+        categoryId: activeCategoryId || undefined,
+      }),
+    enabled: Boolean(slug),
+  });
 
   const quoteMutation = useMutation({
     mutationFn: () => {
-      const sameVendorCartItems =
-        cartVendor?._id === storefrontQuery.data?.vendor._id ? cartItems : [];
-      const fallbackEq = equipment.find((e) => e._id === quoteSelectedEquipmentId) || equipment[0];
+      const currentEquipment = storefrontQuery.data?.equipment || [];
+      const currentVendor = storefrontQuery.data?.vendor;
+      const sameVendorCartItems = cartVendor?._id === currentVendor?._id ? cartItems : [];
+      const fallbackEq =
+        currentEquipment.find((e) => e._id === quoteSelectedEquipmentId) || currentEquipment[0];
       const payloadItems =
         sameVendorCartItems.length > 0
           ? sameVendorCartItems.map((i) => ({
@@ -79,7 +105,7 @@ export function VendorStorefrontPage() {
             : [];
 
       return createQuotationRequest({
-        vendorId: storefrontQuery.data!.vendor._id,
+        vendorId: currentVendor!._id,
         eventType: quoteEventType,
         eventStartDate,
         eventEndDate,
@@ -106,23 +132,6 @@ export function VendorStorefrontPage() {
         description: extractApiErrorMessage(err),
       });
     },
-  });
-  const [pendingSwitch, setPendingSwitch] = useState<{
-    vendor: CartVendorInfo;
-    item: CartItem;
-    existingVendorName: string;
-    newVendorName: string;
-  } | null>(null);
-
-  const storefrontQuery = useQuery({
-    queryKey: ['vendor-storefront', slug, eventStartDate, eventEndDate, activeCategoryId],
-    queryFn: () =>
-      fetchVendorStorefront(slug, {
-        startDate: eventStartDate,
-        endDate: eventEndDate,
-        categoryId: activeCategoryId || undefined,
-      }),
-    enabled: Boolean(slug),
   });
 
   const getQtyForEquipment = (eq: StorefrontEquipment): number => {
@@ -238,11 +247,7 @@ export function VendorStorefrontPage() {
     return (
       <div className="space-y-6">
         <Skeleton className="h-60 w-full rounded-3xl" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-64" />
-          <Skeleton className="h-64" />
-          <Skeleton className="h-64" />
-        </div>
+        <SkeletonCardGrid count={3} />
       </div>
     );
   }
@@ -258,41 +263,65 @@ export function VendorStorefrontPage() {
   }
 
   const { vendor, rentalDays, categories, equipment, packages } = storefrontQuery.data;
+  const hasCartForVendor = cartVendor?._id === vendor._id && cartItems.length > 0;
+  const cartEstimate = computeCartEstimate({
+    vendor: cartVendor,
+    eventStartDate: cartStart,
+    eventEndDate: cartEnd,
+    items: cartItems,
+  });
 
   return (
     <div className="space-y-8 pb-12">
       {/* Vendor Banner & Profile Header */}
       <section className="overflow-hidden rounded-3xl border border-border-subtle bg-surface-card shadow-xs">
-        <div className="relative h-48 w-full bg-zinc-100 sm:h-64">
+        <div className="relative h-52 w-full bg-zinc-100 sm:h-64">
           <EquipmentImage
             src={vendor.bannerImages?.[0]?.url || vendor.logo?.url}
             alt={vendor.businessName}
             className="h-full w-full"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/75 via-zinc-950/20 to-transparent" />
-          <div className="absolute bottom-4 left-4 right-4 flex flex-col justify-between gap-3 text-white sm:bottom-6 sm:left-6 sm:right-6 sm:flex-row sm:items-end">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="teal" className="bg-white/95 text-brand-secondary">
-                  <BadgeCheck className="h-3.5 w-3.5" />
-                  Verified Tent House
-                </Badge>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-bold">
-                  {vendor.ratingSummary.average.toFixed(1)}
-                  <Star className="h-3 w-3 fill-current" />
-                  <span className="font-normal opacity-90">
-                    ({vendor.ratingSummary.count} reviews)
-                  </span>
-                </span>
+          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/80 via-zinc-950/25 to-transparent" />
+          <div className="absolute bottom-4 left-4 right-4 flex flex-col justify-between gap-4 text-white sm:bottom-6 sm:left-6 sm:right-6 sm:flex-row sm:items-end">
+            <div className="flex items-end gap-3.5">
+              {vendor.logo?.url && (
+                <div className="hidden h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 border-white/80 bg-white shadow-md sm:block">
+                  <img
+                    src={vendor.logo.url}
+                    alt={`${vendor.businessName} logo`}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="teal" className="bg-white/95 text-brand-secondary">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    Verified Tent House
+                  </Badge>
+                  {vendor.ratingSummary.count > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-bold">
+                      {vendor.ratingSummary.average.toFixed(1)}
+                      <Star className="h-3 w-3 fill-current" />
+                      <span className="font-normal opacity-90">
+                        ({vendor.ratingSummary.count} reviews)
+                      </span>
+                    </span>
+                  ) : (
+                    <Badge tone="neutral" className="bg-white/90 text-brand-ink">
+                      Verified Storefront
+                    </Badge>
+                  )}
+                </div>
+                <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
+                  {vendor.businessName}
+                </h1>
+                <p className="flex items-center gap-1.5 text-xs text-zinc-200 sm:text-sm">
+                  <MapPin className="h-4 w-4 shrink-0 text-orange-400" />
+                  {vendor.address.line1}, {vendor.address.city}, {vendor.address.state} –{' '}
+                  {vendor.address.pincode} • Delivers within {vendor.serviceRadiusKm} km
+                </p>
               </div>
-              <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-                {vendor.businessName}
-              </h1>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-200 sm:text-sm">
-                <MapPin className="h-4 w-4 shrink-0 text-orange-400" />
-                {vendor.address.line1}, {vendor.address.city}, {vendor.address.state} –{' '}
-                {vendor.address.pincode} • Delivers within {vendor.serviceRadiusKm} km
-              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -336,8 +365,8 @@ export function VendorStorefrontPage() {
             <div className="text-xs">
               <p className="font-semibold text-brand-ink">Advance Payment Terms</p>
               <p className="mt-0.5 text-zinc-500">
-                Confirm bookings with {vendor.pricingConfig.advancePaymentPercent}% advance or 100%
-                full payment ({vendor.timezone}).
+                Book with {vendor.pricingConfig.advancePaymentPercent}% advance or 100% full payment
+                ({vendor.timezone}).
               </p>
             </div>
           </div>
@@ -380,9 +409,9 @@ export function VendorStorefrontPage() {
       <div className="flex items-start gap-2.5 rounded-2xl border border-orange-200 bg-brand-primary-soft px-4 py-3 text-xs text-orange-950">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" />
         <p>
-          Quantities shown below account for confirmed allocations, active holds, and each item’s
-          setup/pickup buffer days in <strong>{vendor.timezone}</strong>. Availability is
-          informational only until an inventory hold is created at checkout (Phase 6).
+          Quantities shown below reflect confirmed allocations, active holds, and setup/pickup
+          buffer days in <strong>{vendor.timezone}</strong>. Exact pricing and atomic inventory
+          holds are locked at checkout.
         </p>
       </div>
 
@@ -423,209 +452,283 @@ export function VendorStorefrontPage() {
         ))}
       </div>
 
-      {/* Equipment Catalogue */}
-      <section aria-labelledby="catalogue-heading" className="space-y-4">
-        <h2 id="catalogue-heading" className="text-xl font-bold text-brand-ink">
-          Rental Equipment Catalogue ({equipment.length})
-        </h2>
+      {/* Main Content Grid + Optional Sticky Cart Summary */}
+      <div
+        className={
+          hasCartForVendor ? 'grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start' : 'space-y-8'
+        }
+      >
+        <div className="space-y-8 min-w-0">
+          {/* Equipment Catalogue */}
+          <section aria-labelledby="catalogue-heading" className="space-y-4">
+            <h2 id="catalogue-heading" className="text-xl font-bold text-brand-ink">
+              Rental Equipment Catalogue ({equipment.length})
+            </h2>
 
-        {equipment.length === 0 ? (
-          <EmptyState
-            title="No equipment in this category"
-            description="Select All Equipment above to browse this vendor's complete inventory."
-            actionLabel="Show All Equipment"
-            onAction={() => setActiveCategoryId('')}
-          />
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {equipment.map((eq) => {
-              const availQty = eq.availability
-                ? eq.availability.availableQuantity
-                : eq.totalQuantity;
-              const isAvailable = eq.availability
-                ? eq.availability.isAvailableForDates
-                : eq.totalQuantity >= eq.minOrderQuantity;
-              const selectedQty = getQtyForEquipment(eq);
+            {equipment.length === 0 ? (
+              <EmptyState
+                title="No equipment in this category"
+                description="Select All Equipment above to browse this vendor's complete inventory."
+                actionLabel="Show All Equipment"
+                onAction={() => setActiveCategoryId('')}
+              />
+            ) : (
+              <div className="grid gap-5 md:grid-cols-2">
+                {equipment.map((eq) => {
+                  const availQty = eq.availability
+                    ? eq.availability.availableQuantity
+                    : eq.totalQuantity;
+                  const isAvailable = eq.availability
+                    ? eq.availability.isAvailableForDates
+                    : eq.totalQuantity >= eq.minOrderQuantity;
+                  const selectedQty = getQtyForEquipment(eq);
 
-              return (
-                <Card
-                  key={eq._id}
-                  className={`flex flex-col gap-4 p-4 sm:flex-row ${
-                    !isAvailable ? 'opacity-75 bg-zinc-50/70' : ''
-                  }`}
-                >
-                  <div className="relative h-40 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:h-44 sm:w-44">
-                    <EquipmentImage
-                      src={eq.images?.[0]?.url}
-                      alt={eq.name}
-                      className="h-full w-full"
-                    />
-                    <Badge
-                      tone={isAvailable ? 'success' : 'danger'}
-                      className="absolute left-2.5 top-2.5 bg-white/95"
+                  return (
+                    <Card
+                      key={eq._id}
+                      className={`flex flex-col gap-4 p-4 transition-colors sm:flex-row ${
+                        !isAvailable ? 'bg-zinc-50/80 opacity-80' : 'hover:border-brand-primary/40'
+                      }`}
                     >
-                      {isAvailable ? `${availQty} available` : 'Unavailable'}
-                    </Badge>
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between">
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-primary">
-                        {eq.categoryName}
-                      </span>
-                      <h3 className="text-base font-bold text-brand-ink">{eq.name}</h3>
-                      <p className="line-clamp-2 text-xs text-zinc-600">{eq.description}</p>
-
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {eq.specifications.map((spec) => (
-                          <span
-                            key={`${spec.key}-${spec.value}`}
-                            className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-700"
-                          >
-                            {spec.key}: {spec.value}
-                          </span>
-                        ))}
-                        {(eq.setupBufferDays > 0 || eq.pickupBufferDays > 0) && (
-                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                            Buffer: {eq.setupBufferDays}d setup / {eq.pickupBufferDays}d pickup
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
-                      <div>
-                        <p className="tabular-nums-money text-base font-extrabold text-brand-ink">
-                          {formatPaiseToINR(eq.dailyRatePaise)}
-                          <span className="font-sans text-xs font-normal text-zinc-500">
-                            /{eq.unitLabel}/day
-                          </span>
-                        </p>
-                        {eq.securityDepositPaise > 0 && (
-                          <p className="text-[11px] text-zinc-500">
-                            Deposit: {formatPaiseToINR(eq.securityDepositPaise)}/{eq.unitLabel}
-                          </p>
-                        )}
+                      <div className="relative h-40 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:h-44 sm:w-40">
+                        <EquipmentImage
+                          src={eq.images?.[0]?.url}
+                          alt={eq.name}
+                          className="h-full w-full"
+                        />
+                        <Badge
+                          tone={isAvailable ? 'success' : 'danger'}
+                          className="absolute left-2.5 top-2.5 bg-white/95"
+                        >
+                          {isAvailable ? `${availQty} available` : 'Unavailable'}
+                        </Badge>
                       </div>
 
-                      {isAvailable ? (
-                        <div className="flex items-center gap-2">
-                          <div
-                            className="inline-flex items-center rounded-xl border border-border-subtle bg-surface-canvas"
-                            role="group"
-                            aria-label={`Quantity for ${eq.name}`}
-                          >
-                            <button
-                              type="button"
-                              aria-label={`Decrease quantity for ${eq.name}`}
-                              onClick={() => adjustQty(eq, -1)}
-                              disabled={selectedQty <= eq.minOrderQuantity}
-                              className="p-2 text-zinc-600 hover:text-brand-ink disabled:opacity-40 cursor-pointer"
-                            >
-                              <Minus className="h-3.5 w-3.5" />
-                            </button>
-                            <span className="min-w-8 px-1 text-center text-xs font-bold tabular-nums-money">
-                              {selectedQty}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Increase quantity for ${eq.name}`}
-                              onClick={() => adjustQty(eq, 1)}
-                              disabled={selectedQty >= availQty}
-                              className="p-2 text-zinc-600 hover:text-brand-ink disabled:opacity-40 cursor-pointer"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </button>
+                      <div className="flex flex-1 flex-col justify-between min-w-0">
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-primary">
+                            {eq.categoryName}
+                          </span>
+                          <h3 className="text-base font-bold text-brand-ink">{eq.name}</h3>
+                          <p className="line-clamp-2 text-xs text-zinc-600">{eq.description}</p>
+
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {eq.specifications.map((spec) => (
+                              <span
+                                key={`${spec.key}-${spec.value}`}
+                                className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-700"
+                              >
+                                {spec.key}: {spec.value}
+                              </span>
+                            ))}
+                            {(eq.setupBufferDays > 0 || eq.pickupBufferDays > 0) && (
+                              <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                Buffer: {eq.setupBufferDays}d setup / {eq.pickupBufferDays}d pickup
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+                          <div>
+                            <p className="tabular-nums-money text-base font-extrabold text-brand-ink">
+                              {formatPaiseToINR(eq.dailyRatePaise)}
+                              <span className="font-sans text-xs font-normal text-zinc-500">
+                                /{eq.unitLabel}/day
+                              </span>
+                            </p>
+                            {eq.securityDepositPaise > 0 && (
+                              <p className="text-[11px] text-zinc-500">
+                                Deposit: {formatPaiseToINR(eq.securityDepositPaise)}/{eq.unitLabel}
+                              </p>
+                            )}
                           </div>
 
-                          <Button size="sm" onClick={() => handleAddEquipment(eq)}>
-                            Add
-                          </Button>
+                          {isAvailable ? (
+                            <div className="flex items-center gap-2">
+                              <div
+                                className="inline-flex items-center rounded-xl border border-border-subtle bg-surface-canvas"
+                                role="group"
+                                aria-label={`Quantity for ${eq.name}`}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity for ${eq.name}`}
+                                  onClick={() => adjustQty(eq, -1)}
+                                  disabled={selectedQty <= eq.minOrderQuantity}
+                                  className="p-2 text-zinc-600 hover:text-brand-ink disabled:opacity-40 cursor-pointer"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="min-w-8 px-1 text-center text-xs font-bold tabular-nums-money">
+                                  {selectedQty}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity for ${eq.name}`}
+                                  onClick={() => adjustQty(eq, 1)}
+                                  disabled={selectedQty >= availQty}
+                                  className="p-2 text-zinc-600 hover:text-brand-ink disabled:opacity-40 cursor-pointer"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+
+                              <Button size="sm" onClick={() => handleAddEquipment(eq)}>
+                                Add to Cart
+                              </Button>
+                            </div>
+                          ) : (
+                            <Badge tone="danger">Sold Out for Dates</Badge>
+                          )}
                         </div>
-                      ) : (
-                        <Badge tone="danger">Sold Out for Dates</Badge>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Predefined Event Packages */}
-      {packages.length > 0 && (
-        <section id="packages" aria-labelledby="packages-heading" className="space-y-4">
-          <h2 id="packages-heading" className="text-xl font-bold text-brand-ink">
-            Predefined Event Packages ({packages.length})
-          </h2>
-          <div className="grid gap-5 md:grid-cols-2">
-            {packages.map((pkg) => {
-              const isPkgAvailable = pkg.availability ? pkg.availability.isAvailableForDates : true;
-              return (
-                <Card key={pkg._id} className="flex flex-col justify-between gap-4 p-5">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <Badge tone="primary">
-                          <Package className="h-3 w-3" />
-                          {pkg.eventType} • Up to {pkg.guestCapacity} Guests
-                        </Badge>
-                        <h3 className="mt-2 text-lg font-bold text-brand-ink">{pkg.name}</h3>
                       </div>
-                      <Badge tone={isPkgAvailable ? 'success' : 'danger'}>
-                        {isPkgAvailable
-                          ? `${pkg.availability?.availableQuantity ?? 1} pack(s) ready`
-                          : 'Unavailable'}
-                      </Badge>
-                    </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-                    <p className="text-xs text-zinc-600">{pkg.description}</p>
+          {/* Predefined Event Packages */}
+          {packages.length > 0 && (
+            <section id="packages" aria-labelledby="packages-heading" className="space-y-4">
+              <h2 id="packages-heading" className="text-xl font-bold text-brand-ink">
+                Predefined Event Packages ({packages.length})
+              </h2>
+              <div className="grid gap-5 md:grid-cols-2">
+                {packages.map((pkg) => {
+                  const isPkgAvailable = pkg.availability
+                    ? pkg.availability.isAvailableForDates
+                    : true;
+                  return (
+                    <Card key={pkg._id} className="flex flex-col justify-between gap-4 p-5">
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <Badge tone="primary">
+                              <Package className="h-3 w-3" />
+                              {pkg.eventType} • Up to {pkg.guestCapacity} Guests
+                            </Badge>
+                            <h3 className="mt-2 text-lg font-bold text-brand-ink">{pkg.name}</h3>
+                          </div>
+                          <Badge tone={isPkgAvailable ? 'success' : 'danger'}>
+                            {isPkgAvailable
+                              ? `${pkg.availability?.availableQuantity ?? 1} pack(s) ready`
+                              : 'Unavailable'}
+                          </Badge>
+                        </div>
 
-                    <div className="rounded-xl border border-border-subtle bg-surface-canvas p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                        Included Equipment Bundle
-                      </p>
-                      <ul className="mt-1.5 space-y-1 text-xs text-brand-ink">
-                        {pkg.items.map((item) => (
-                          <li key={item.equipmentId} className="flex justify-between">
-                            <span>{item.name}</span>
-                            <span className="font-semibold">
-                              × {item.quantity} {item.unitLabel}
+                        <p className="text-xs text-zinc-600">{pkg.description}</p>
+
+                        <div className="rounded-xl border border-border-subtle bg-surface-canvas p-3">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                            Included Equipment Bundle
+                          </p>
+                          <ul className="mt-1.5 space-y-1 text-xs text-brand-ink">
+                            {pkg.items.map((item) => (
+                              <li key={item.equipmentId} className="flex justify-between gap-2">
+                                <span className="truncate">{item.name}</span>
+                                <span className="shrink-0 font-semibold">
+                                  × {item.quantity} {item.unitLabel}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border-t border-border-subtle pt-3">
+                        <div>
+                          <p className="tabular-nums-money text-lg font-extrabold text-brand-ink">
+                            {formatPaiseToINR(pkg.packageDailyRatePaise)}
+                            <span className="font-sans text-xs font-normal text-zinc-500">
+                              /day
                             </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
+                          </p>
+                          <p className="text-[11px] text-zinc-500">
+                            Install {formatPaiseToINR(pkg.installationChargePaise)} • Deposit{' '}
+                            {formatPaiseToINR(pkg.securityDepositPaise)}
+                          </p>
+                        </div>
 
-                  <div className="flex items-center justify-between border-t border-border-subtle pt-3">
-                    <div>
-                      <p className="tabular-nums-money text-lg font-extrabold text-brand-ink">
-                        {formatPaiseToINR(pkg.packageDailyRatePaise)}
-                        <span className="font-sans text-xs font-normal text-zinc-500">/day</span>
-                      </p>
-                      <p className="text-[11px] text-zinc-500">
-                        Install {formatPaiseToINR(pkg.installationChargePaise)} • Deposit{' '}
-                        {formatPaiseToINR(pkg.securityDepositPaise)}
+                        <Button
+                          size="sm"
+                          disabled={!isPkgAvailable}
+                          onClick={() => handleAddPackage(pkg)}
+                        >
+                          {isPkgAvailable ? 'Add Package' : 'Unavailable'}
+                        </Button>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Sticky Cart Summary on Desktop */}
+        {hasCartForVendor && (
+          <aside className="hidden lg:block">
+            <Card className="sticky top-24 space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+                <h2 className="flex items-center gap-2 text-base font-bold text-brand-ink">
+                  <ShoppingCart className="h-4 w-4 text-brand-primary" />
+                  Your Event Cart
+                </h2>
+                <Badge tone="warning">Estimate</Badge>
+              </div>
+
+              <ul className="space-y-2.5 text-xs">
+                {cartItems.map((ci) => (
+                  <li
+                    key={`${ci.itemType}-${ci.sourceId}`}
+                    className="flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-brand-ink">{ci.name}</p>
+                      <p className="text-zinc-500">
+                        Qty {ci.quantity} × {cartEstimate.rentalDays}d
                       </p>
                     </div>
+                    <span className="tabular-nums-money shrink-0 font-semibold text-brand-ink">
+                      {formatPaiseToINR(ci.dailyRatePaise * ci.quantity * cartEstimate.rentalDays)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
 
-                    <Button
-                      size="sm"
-                      disabled={!isPkgAvailable}
-                      onClick={() => handleAddPackage(pkg)}
-                    >
-                      {isPkgAvailable ? 'Add Package' : 'Unavailable'}
-                    </Button>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              <div className="space-y-1.5 border-t border-border-subtle pt-3 text-xs">
+                <div className="flex justify-between text-zinc-600">
+                  <span>Est. Grand Total</span>
+                  <span className="tabular-nums-money font-bold text-brand-ink">
+                    {formatPaiseToINR(cartEstimate.estimatedGrandTotalPaise)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500">
+                  Includes refundable deposit of{' '}
+                  {formatPaiseToINR(cartEstimate.estimatedDepositPaise)}.
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <Link to="/checkout" className="block">
+                  <Button className="w-full">
+                    Checkout Now
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </Link>
+                <Link to="/cart" className="block">
+                  <Button variant="outline" size="sm" className="w-full">
+                    Edit Draft Cart
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          </aside>
+        )}
+      </div>
 
       <SwitchVendorModal
         open={Boolean(pendingSwitch)}
@@ -675,7 +778,7 @@ export function VendorStorefrontPage() {
               e.preventDefault();
               quoteMutation.mutate();
             }}
-            className="space-y-3 text-sm"
+            className="space-y-3.5 text-sm"
           >
             {cartVendor?._id === vendor._id && cartItems.length > 0 ? (
               <div className="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700">
@@ -683,33 +786,25 @@ export function VendorStorefrontPage() {
                 for {vendor.businessName}.
               </div>
             ) : equipment.length > 0 ? (
-              <div className="grid gap-3 sm:grid-cols-[1fr_100px]">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                    Equipment Item
-                  </label>
-                  <select
-                    value={quoteSelectedEquipmentId || equipment[0]?._id || ''}
-                    onChange={(e) => setQuoteSelectedEquipmentId(e.target.value)}
-                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface-canvas px-2 text-xs"
-                  >
-                    {equipment.map((eq) => (
-                      <option key={eq._id} value={eq._id}>
-                        {eq.name} ({formatPaiseToINR(eq.dailyRatePaise)}/day)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-zinc-700">Qty</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={quoteSelectedQty}
-                    onChange={(e) => setQuoteSelectedQty(Math.max(1, Number(e.target.value) || 1))}
-                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface-canvas px-2 text-xs"
-                  />
-                </div>
+              <div className="grid gap-3 sm:grid-cols-[1fr_110px]">
+                <Select
+                  label="Equipment Item"
+                  value={quoteSelectedEquipmentId || equipment[0]?._id || ''}
+                  onChange={(e) => setQuoteSelectedEquipmentId(e.target.value)}
+                >
+                  {equipment.map((eq) => (
+                    <option key={eq._id} value={eq._id}>
+                      {eq.name} ({formatPaiseToINR(eq.dailyRatePaise)}/day)
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  label="Qty"
+                  type="number"
+                  min={1}
+                  value={quoteSelectedQty}
+                  onChange={(e) => setQuoteSelectedQty(Math.max(1, Number(e.target.value) || 1))}
+                />
               </div>
             ) : (
               <p className="text-xs text-amber-700">
@@ -718,52 +813,34 @@ export function VendorStorefrontPage() {
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">Event Type</label>
-                <input
-                  value={quoteEventType}
-                  onChange={(e) => setQuoteEventType(e.target.value)}
-                  required
-                  className="h-9 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                  Contact Phone
-                </label>
-                <input
-                  value={quotePhone}
-                  onChange={(e) => setQuotePhone(e.target.value)}
-                  required
-                  className="h-9 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                Venue Address
-              </label>
-              <input
-                value={quoteVenueAddress}
-                onChange={(e) => setQuoteVenueAddress(e.target.value)}
+              <Input
+                label="Event Type"
+                value={quoteEventType}
+                onChange={(e) => setQuoteEventType(e.target.value)}
                 required
-                className="h-9 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-xs"
+              />
+              <Input
+                label="Contact Phone"
+                value={quotePhone}
+                onChange={(e) => setQuotePhone(e.target.value)}
+                required
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                Custom Requirements / Setup Notes
-              </label>
-              <textarea
-                rows={2}
-                value={quoteNotes}
-                onChange={(e) => setQuoteNotes(e.target.value)}
-                placeholder="Stage dimensions, early setup request, negotiated bulk rate..."
-                className="w-full rounded-xl border border-border-subtle bg-surface-canvas p-2.5 text-xs"
-              />
-            </div>
+            <Input
+              label="Venue Address"
+              value={quoteVenueAddress}
+              onChange={(e) => setQuoteVenueAddress(e.target.value)}
+              required
+            />
+
+            <Textarea
+              label="Custom Requirements / Setup Notes"
+              rows={2}
+              value={quoteNotes}
+              onChange={(e) => setQuoteNotes(e.target.value)}
+              placeholder="Stage dimensions, early setup request, negotiated bulk rate..."
+            />
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setQuoteModalOpen(false)}>

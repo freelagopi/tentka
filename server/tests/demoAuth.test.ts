@@ -92,6 +92,7 @@ describe('Phase 6.1 — Demo Accounts Seeding, Auth Security, RBAC & Isolation',
         mongoUriOverride: replUri,
         envOverride: {
           NODE_ENV: 'production',
+          APP_ENV: 'production',
           DEMO_MODE_ENABLED: true,
           ...TEST_PASSWORDS,
         },

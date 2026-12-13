@@ -62,7 +62,7 @@ export function VendorKycPage() {
       pushToast({
         variant: 'success',
         title: 'KYC details encrypted & submitted',
-        description: 'Awaiting Super Admin verification in Phase 5.',
+        description: 'Submitted securely for Super Admin verification.',
       });
     },
   });

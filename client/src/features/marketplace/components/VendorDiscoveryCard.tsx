@@ -9,7 +9,7 @@ export function VendorDiscoveryCard({ vendor }: { vendor: NearbyVendorSummary })
   return (
     <Link
       to={`/vendors/${vendor.slug}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-card transition-colors hover:border-brand-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+      className="group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-card shadow-2xs transition-all hover:border-brand-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-100">
         <EquipmentImage
@@ -38,13 +38,19 @@ export function VendorDiscoveryCard({ vendor }: { vendor: NearbyVendorSummary })
             <h3 className="line-clamp-1 font-display text-base font-bold text-brand-ink group-hover:text-brand-primary">
               {vendor.businessName}
             </h3>
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-xs font-bold text-white"
-              aria-label={`Rated ${vendor.ratingSummary.average.toFixed(1)} out of 5`}
-            >
-              {vendor.ratingSummary.average.toFixed(1)}
-              <Star className="h-3 w-3 fill-current" />
-            </span>
+            {vendor.ratingSummary.count > 0 ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-xs font-bold text-white"
+                aria-label={`Rated ${vendor.ratingSummary.average.toFixed(1)} out of 5`}
+              >
+                {vendor.ratingSummary.average.toFixed(1)}
+                <Star className="h-3 w-3 fill-current" />
+              </span>
+            ) : (
+              <Badge tone="neutral" className="shrink-0 text-[10px]">
+                New Partner
+              </Badge>
+            )}
           </div>
 
           <p className="flex items-center gap-1 text-xs text-zinc-500">
@@ -77,7 +83,7 @@ export function VendorDiscoveryCard({ vendor }: { vendor: NearbyVendorSummary })
               <PackageCheck className="h-3.5 w-3.5" />
               {vendor.availableEquipmentCountForDates} ready
             </span>
-            <Badge tone="warning">Book {vendor.advancePaymentPercent}% adv</Badge>
+            <Badge tone="warning">{vendor.advancePaymentPercent}% adv</Badge>
           </div>
         </div>
       </div>

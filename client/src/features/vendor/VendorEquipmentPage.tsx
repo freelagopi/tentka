@@ -11,7 +11,10 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PaginationBar } from '@/components/ui/PaginationBar';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EquipmentImage } from '@/features/marketplace/components/EquipmentImage';
 import { fetchCategories } from '@/features/marketplace/marketplaceApi';
 import { extractApiErrorMessage } from '@/lib/axios';
@@ -40,6 +43,7 @@ export function VendorEquipmentPage() {
     'newest',
   );
   const [page, setPage] = useState(1);
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<VendorEquipmentItem | null>(null);
@@ -53,10 +57,10 @@ export function VendorEquipmentPage() {
   });
 
   const listQuery = useQuery({
-    queryKey: ['vendor-equipment', q, categoryId, status, sort, page],
+    queryKey: ['vendor-equipment', debouncedQ, categoryId, status, sort, page],
     queryFn: () =>
       fetchVendorEquipmentList({
-        q: q || undefined,
+        q: debouncedQ || undefined,
         categoryId: categoryId || undefined,
         status,
         sort,
@@ -375,29 +379,12 @@ export function VendorEquipmentPage() {
             })}
           </div>
 
-          {listQuery.data.meta.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-zinc-600">
-                Page {listQuery.data.meta.page} of {listQuery.data.meta.totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= listQuery.data.meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <PaginationBar
+            page={listQuery.data.meta.page}
+            totalPages={listQuery.data.meta.totalPages}
+            totalItems={listQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         </div>
       ) : (
         <EmptyState
@@ -600,30 +587,15 @@ export function VendorEquipmentPage() {
       </Modal>
 
       {/* Archive Confirmation Modal */}
-      <Modal
+      <ConfirmDialog
         open={Boolean(archiveTarget)}
         onClose={() => setArchiveTarget(null)}
+        onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget._id)}
         title="Archive Equipment Item?"
-        description="Archiving removes the item from discovery while preserving historical ledger references. Blocked if active holds, future reservations, or active packages exist."
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-zinc-700">
-            Confirm archiving <strong>{archiveTarget?.name}</strong>?
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setArchiveTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              isLoading={archiveMutation.isPending}
-              onClick={() => archiveTarget && archiveMutation.mutate(archiveTarget._id)}
-            >
-              Confirm Archive
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        description={`Confirm archiving "${archiveTarget?.name || ''}"? Archiving removes it from discovery while preserving historical ledger references (blocked if active holds or future reservations exist).`}
+        confirmLabel="Confirm Archive"
+        isLoading={archiveMutation.isPending}
+      />
     </div>
   );
 }

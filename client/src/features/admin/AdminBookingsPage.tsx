@@ -4,7 +4,12 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
+import { PaginationBar } from '@/components/ui/PaginationBar';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   BookingRecord,
   fetchAdminBookings,
@@ -19,12 +24,13 @@ export function AdminBookingsPage() {
   const [inventoryFilter, setInventoryFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [selectedBooking, setSelectedBooking] = useState<BookingRecord | null>(null);
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
 
   const query = useQuery({
-    queryKey: ['admin-bookings', q, statusFilter, inventoryFilter, page],
+    queryKey: ['admin-bookings', debouncedSearch || q, statusFilter, inventoryFilter, page],
     queryFn: () =>
       fetchAdminBookings({
-        q: q || undefined,
+        q: debouncedSearch || q || undefined,
         status: statusFilter,
         inventoryState: inventoryFilter,
         page,
@@ -123,66 +129,84 @@ export function AdminBookingsPage() {
       </Card>
 
       {query.isLoading ? (
-        <Card className="h-48 animate-pulse bg-zinc-100" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
+      ) : query.isError ? (
+        <ErrorState title="Could not load platform bookings" onRetry={() => void query.refetch()} />
       ) : !query.data || query.data.items.length === 0 ? (
-        <Card className="p-10 text-center">
-          <ClipboardCheck className="mx-auto h-10 w-10 text-zinc-400" />
-          <p className="mt-3 text-sm font-semibold text-zinc-600">
-            No bookings match the current filter criteria.
-          </p>
-        </Card>
+        <EmptyState
+          icon={<ClipboardCheck className="h-6 w-6" />}
+          title="No matching bookings found"
+          description="No bookings match the current search, booking status, or inventory filter criteria."
+        />
       ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-zinc-50 text-zinc-500">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Booking Ref</th>
-                <th className="px-4 py-3 font-semibold">Customer &amp; Vendor</th>
-                <th className="px-4 py-3 font-semibold">Dates</th>
-                <th className="px-4 py-3 font-semibold">Status &amp; Stock</th>
-                <th className="px-4 py-3 font-semibold text-right">Grand Total</th>
-                <th className="px-4 py-3 font-semibold text-right">Inspect</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-subtle">
-              {query.data.items.map((b) => {
-                const cust = typeof b.customerId === 'object' && b.customerId ? b.customerId : null;
-                const vend = typeof b.vendorId === 'object' && b.vendorId ? b.vendorId : null;
+        <div className="space-y-4">
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border-subtle bg-zinc-50 text-zinc-500">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Booking Ref</th>
+                  <th className="px-4 py-3 font-semibold">Customer &amp; Vendor</th>
+                  <th className="px-4 py-3 font-semibold">Dates</th>
+                  <th className="px-4 py-3 font-semibold">Status &amp; Stock</th>
+                  <th className="px-4 py-3 font-semibold text-right">Grand Total</th>
+                  <th className="px-4 py-3 font-semibold text-right">Inspect</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {query.data.items.map((b) => {
+                  const cust =
+                    typeof b.customerId === 'object' && b.customerId ? b.customerId : null;
+                  const vend = typeof b.vendorId === 'object' && b.vendorId ? b.vendorId : null;
 
-                return (
-                  <tr key={b._id} className="hover:bg-zinc-50/70">
-                    <td className="px-4 py-3 font-mono font-bold text-brand-ink">
-                      {b.bookingNumber}
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-brand-ink">{cust?.fullName || 'Customer'}</p>
-                      <p className="text-zinc-500">Vendor: {vend?.businessName || 'Vendor'}</p>
-                    </td>
-                    <td className="px-4 py-3 text-zinc-600">
-                      {b.eventDetails.eventStartDate} → {b.eventDetails.eventEndDate}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge tone={getBookingStatusTone(b.status)}>{b.status}</Badge>
-                        <Badge tone={b.inventoryState === 'ALLOCATED' ? 'teal' : 'neutral'}>
-                          {b.inventoryState}
-                        </Badge>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums-money font-bold text-brand-ink">
-                      {formatPaiseToINR(b.priceSnapshot.grandTotalPaise)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedBooking(b)}>
-                        <Eye className="h-3.5 w-3.5" />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+                  return (
+                    <tr key={b._id} className="hover:bg-zinc-50/70">
+                      <td className="px-4 py-3 font-mono font-bold text-brand-ink">
+                        {b.bookingNumber}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-brand-ink">
+                          {cust?.fullName || 'Customer'}
+                        </p>
+                        <p className="text-zinc-500">Vendor: {vend?.businessName || 'Vendor'}</p>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-600">
+                        {b.eventDetails.eventStartDate} → {b.eventDetails.eventEndDate}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge tone={getBookingStatusTone(b.status)}>{b.status}</Badge>
+                          <Badge tone={b.inventoryState === 'ALLOCATED' ? 'teal' : 'neutral'}>
+                            {b.inventoryState}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums-money font-bold text-brand-ink">
+                        {formatPaiseToINR(b.priceSnapshot.grandTotalPaise)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Inspect ${b.bookingNumber}`}
+                          onClick={() => setSelectedBooking(b)}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+
+          <PaginationBar
+            page={query.data.meta.page}
+            totalPages={query.data.meta.totalPages}
+            totalItems={query.data.meta.total}
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <Modal

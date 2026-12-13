@@ -97,8 +97,11 @@ export function VendorLayout() {
                   {item.label}
                 </span>
                 {item.phaseBadge && (
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                    {item.phaseBadge}
+                  <span
+                    title={`Coming Soon (${item.phaseBadge})`}
+                    className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+                  >
+                    Soon · {item.phaseBadge}
                   </span>
                 )}
               </Link>
@@ -159,13 +162,15 @@ export function VendorLayout() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
-            <DemoModeBadge />
+            <div className="hidden sm:block">
+              <DemoModeBadge />
+            </div>
             {vendor && (
               <Badge tone={vendor.approvalStatus === 'APPROVED' ? 'success' : 'warning'}>
                 {vendor.approvalStatus}
               </Badge>
             )}
-            <span className="hidden text-xs text-zinc-500 sm:inline">{user?.email}</span>
+            <span className="hidden text-xs text-zinc-500 md:inline">{user?.email}</span>
           </div>
         </header>
 

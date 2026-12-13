@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
+import { ComingSoonBanner } from '@/components/ui/ComingSoonBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -76,8 +77,10 @@ export function AdminDashboardPage() {
       {/* Header + Date Filter */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <Badge tone="primary">Phase 5 Governance Active</Badge>
-          <h2 className="mt-2 text-2xl font-bold text-brand-ink">Platform Governance Overview</h2>
+          <Badge tone="teal">Phases 1–6 Governance Active</Badge>
+          <h2 className="mt-2 text-2xl font-extrabold text-brand-ink">
+            Platform Governance Overview
+          </h2>
           <p className="text-sm text-zinc-600">
             Live database aggregations across customers, vendors, KYC submissions, and equipment
             catalogues.
@@ -112,7 +115,9 @@ export function AdminDashboardPage() {
             <span>Customers</span>
             <Users className="h-4 w-4 text-brand-secondary" />
           </div>
-          <p className="text-2xl font-bold text-brand-ink">{metrics.totalCustomers}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {metrics.totalCustomers}
+          </p>
           <p className="text-xs text-zinc-600">
             {metrics.activeCustomers} active • {metrics.suspendedCustomers} suspended
           </p>
@@ -123,7 +128,9 @@ export function AdminDashboardPage() {
             <span>Approved Vendors</span>
             <BadgeCheck className="h-4 w-4 text-emerald-700" />
           </div>
-          <p className="text-2xl font-bold text-brand-ink">{metrics.approvedVendors}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {metrics.approvedVendors}
+          </p>
           <p className="text-xs text-zinc-600">
             {metrics.totalVendors} total • {metrics.rejectedOrSuspendedVendors} rejected/suspended
           </p>
@@ -134,7 +141,9 @@ export function AdminDashboardPage() {
             <span>Pending Approvals &amp; KYC</span>
             <ShieldAlert className="h-4 w-4 text-brand-primary" />
           </div>
-          <p className="text-2xl font-bold text-brand-ink">{metrics.pendingApprovalVendors}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {metrics.pendingApprovalVendors}
+          </p>
           <p className="text-xs text-zinc-600">
             {metrics.pendingKycSubmissions} KYC queue • {metrics.verifiedKycCount} KYC verified
           </p>
@@ -145,7 +154,9 @@ export function AdminDashboardPage() {
             <span>Catalogue Footprint</span>
             <Package className="h-4 w-4 text-brand-accent" />
           </div>
-          <p className="text-2xl font-bold text-brand-ink">{metrics.totalActiveEquipment}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {metrics.totalActiveEquipment}
+          </p>
           <p className="text-xs text-zinc-600">
             Active SKUs • {metrics.totalActivePackages} active packages
           </p>
@@ -184,9 +195,12 @@ export function AdminDashboardPage() {
           ) : (
             <div className="mt-4 space-y-2.5">
               {registrationTrends.slice(-14).map((row) => (
-                <div key={row.date} className="grid grid-cols-12 items-center gap-2 text-xs">
-                  <span className="col-span-3 font-mono text-zinc-600">{row.date}</span>
-                  <div className="col-span-7 space-y-1">
+                <div
+                  key={row.date}
+                  className="grid grid-cols-1 items-center gap-2 text-xs sm:grid-cols-12"
+                >
+                  <span className="font-mono text-zinc-600 sm:col-span-3">{row.date}</span>
+                  <div className="space-y-1 sm:col-span-7">
                     <div className="flex items-center gap-2">
                       <div
                         className="h-2.5 rounded bg-brand-secondary transition-all"
@@ -206,7 +220,7 @@ export function AdminDashboardPage() {
                       <span className="font-mono text-[11px] text-zinc-600">{row.vendors}</span>
                     </div>
                   </div>
-                  <span className="col-span-2 text-right font-mono text-zinc-500">
+                  <span className="font-mono text-zinc-500 sm:col-span-2 sm:text-right">
                     {row.customers + row.vendors} total
                   </span>
                 </div>
@@ -277,35 +291,19 @@ export function AdminDashboardPage() {
         </Card>
       </div>
 
-      {/* Explicit Future-Phase Financial & Booking Sections (No Invented Metrics) */}
-      <Card className="border-dashed border-amber-300 bg-amber-50/50">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <Badge tone="warning">Future Phases (Unimplemented Financial Modules)</Badge>
-            <h3 className="mt-1.5 text-sm font-semibold text-brand-ink">
-              Bookings, GMV, Razorpay Captures &amp; Settlements
-            </h3>
-            <p className="mt-0.5 text-xs text-zinc-600">
-              Revenue, booking volume, commission captures, and settlement totals remain hidden
-              until Phase 6 (Booking Engine) and Phase 7 (Payments &amp; Ledger) activate.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <Link to="/admin/bookings" className="font-semibold text-brand-primary hover:underline">
-              Bookings (P6) →
-            </Link>
-            <Link to="/admin/payments" className="font-semibold text-brand-primary hover:underline">
-              Payments (P7) →
-            </Link>
-            <Link
-              to="/admin/settlements"
-              className="font-semibold text-brand-primary hover:underline"
-            >
-              Settlements (P7) →
-            </Link>
-          </div>
-        </div>
-      </Card>
+      {/* Explicit Future-Phase Financial & Moderation Sections */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ComingSoonBanner
+          phaseLabel="Phase 7"
+          title="Payments, Webhooks, Vendor Settlements & Refunds"
+          description="Live Razorpay payment captures, commission ledger reconciliation, UTR payouts, and refund automation activate in Phase 7."
+        />
+        <ComingSoonBanner
+          phaseLabel="Phase 8"
+          title="Complaints & Review Moderation"
+          description="Customer dispute ticketing and post-event rating moderation queues activate in Phase 8. Inspect active Phase 6 bookings via Booking Monitor."
+        />
+      </div>
 
       {/* Recent Administrative & System Audit Trail */}
       <Card>

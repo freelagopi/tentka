@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { useToastStore } from '@/stores/useToastStore';
 import {
@@ -29,12 +30,13 @@ export function AdminCustomersPage() {
   const [inspectCustomerId, setInspectCustomerId] = useState<string | null>(null);
   const [toggleTarget, setToggleTarget] = useState<AdminCustomerSummary | null>(null);
   const [reason, setReason] = useState('');
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
 
   const listQuery = useQuery({
-    queryKey: ['admin-customers', q, statusFilter, sort, page],
+    queryKey: ['admin-customers', debouncedQ, statusFilter, sort, page],
     queryFn: () =>
       fetchAdminCustomers({
-        q: q.trim() || undefined,
+        q: debouncedQ || undefined,
         status: statusFilter,
         sort,
         page,

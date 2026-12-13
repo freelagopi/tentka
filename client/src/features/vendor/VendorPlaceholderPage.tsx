@@ -19,11 +19,11 @@ export function VendorPlaceholderPage({
         <Clock className="h-6 w-6" />
       </div>
       <div className="mt-4 flex justify-center">
-        <Badge tone="warning">Scheduled for {phaseLabel}</Badge>
+        <Badge tone="warning">Coming Soon • Scheduled for {phaseLabel}</Badge>
       </div>
       <h2 className="mt-3 text-xl font-bold text-brand-ink">{title}</h2>
-      <p className="mt-2 text-sm text-zinc-600">{description}</p>
-      <div className="mt-6 flex justify-center gap-3">
+      <p className="mt-2 text-sm leading-relaxed text-zinc-600">{description}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link to="/vendor">
           <Button variant="outline">Back to Vendor Dashboard</Button>
         </Link>

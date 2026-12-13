@@ -14,7 +14,10 @@ import { Link, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Textarea } from '@/components/ui/Textarea';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { formatDistanceMeters, formatPaiseToINR } from '@/lib/format';
 import { useToastStore } from '@/stores/useToastStore';
@@ -55,25 +58,28 @@ export function BookingDetailPage() {
 
   if (detailQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <Card className="h-64 animate-pulse bg-zinc-100" />
+      <div className="mx-auto max-w-5xl space-y-6 pb-10">
+        <Skeleton className="h-16 w-2/3" />
+        <Skeleton className="h-64 w-full" />
       </div>
     );
   }
 
   if (detailQuery.isError || !detailQuery.data) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <Card className="p-8 text-center">
-          <p className="text-sm font-semibold text-red-700">
-            {extractApiErrorMessage(detailQuery.error, 'Booking record could not be loaded.')}
-          </p>
-          <Link to="/bookings" className="mt-4 inline-block">
+      <div className="mx-auto max-w-5xl space-y-4 pb-10">
+        <ErrorState
+          title="Booking record unavailable"
+          message={extractApiErrorMessage(detailQuery.error, 'Booking record could not be loaded.')}
+          onRetry={() => void detailQuery.refetch()}
+        />
+        <div className="text-center">
+          <Link to="/bookings">
             <Button size="sm" variant="outline">
               Back to My Bookings
             </Button>
           </Link>
-        </Card>
+        </div>
       </div>
     );
   }
@@ -86,7 +92,7 @@ export function BookingDetailPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -120,9 +126,12 @@ export function BookingDetailPage() {
         <Card className="border-amber-300 bg-amber-50 p-4">
           <div className="flex items-start gap-3">
             <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            <div className="text-sm text-amber-950">
-              <p className="font-bold">Awaiting Payment Verification (Phase 7 Integration)</p>
-              <p className="mt-1 text-xs text-amber-900">
+            <div className="space-y-1 text-sm text-amber-950">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-bold">Awaiting Payment Verification</p>
+                <Badge tone="warning">Razorpay Coming Soon • Phase 7</Badge>
+              </div>
+              <p className="text-xs leading-relaxed text-amber-900">
                 Your equipment stock is safely reserved until{' '}
                 <strong className="font-mono">
                   {booking.paymentDeadlineAt
@@ -130,7 +139,7 @@ export function BookingDetailPage() {
                     : 'expiration deadline'}
                 </strong>
                 . Unpaid bookings expire automatically and release inventory without duplicate
-                deduction. Live Razorpay checkout capture will activate in Phase 7.
+                deduction. Online Razorpay checkout activates in Phase 7.
               </p>
             </div>
           </div>
@@ -185,7 +194,7 @@ export function BookingDetailPage() {
               {booking.lineItems.map((item, idx) => (
                 <div
                   key={`${item.sourceId}-${idx}`}
-                  className="flex items-center justify-between py-2.5 text-sm"
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
                 >
                   <div>
                     <p className="font-semibold text-brand-ink">{item.nameSnapshot}</p>
@@ -211,11 +220,20 @@ export function BookingDetailPage() {
 
           <Card className="p-6">
             <h2 className="mb-4 text-base font-bold text-brand-ink">Booking Status Timeline</h2>
-            <ol className="space-y-3">
-              {booking.statusHistory.map((entry, idx) => (
-                <li key={idx} className="flex items-start gap-3 text-sm">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-secondary" />
-                  <div>
+            <ol className="relative space-y-4 border-l-2 border-border-subtle pl-5">
+              {booking.statusHistory.map((entry, idx) => {
+                const isLatest = idx === booking.statusHistory.length - 1;
+                return (
+                  <li key={idx} className="relative text-sm">
+                    <span
+                      className={`absolute -left-[27px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full border bg-surface-card ${
+                        isLatest
+                          ? 'border-brand-primary text-brand-primary'
+                          : 'border-brand-secondary text-brand-secondary'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-brand-ink">{entry.status}</span>
                       <Badge tone="neutral">{entry.changedByRole}</Badge>
@@ -223,10 +241,10 @@ export function BookingDetailPage() {
                         {new Date(entry.timestamp).toLocaleString()}
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-600">{entry.reason}</p>
-                  </div>
-                </li>
-              ))}
+                    <p className="mt-0.5 text-xs text-zinc-600">{entry.reason}</p>
+                  </li>
+                );
+              })}
             </ol>
           </Card>
         </div>
@@ -323,18 +341,13 @@ export function BookingDetailPage() {
             Cancelling will immediately release all allocated equipment and buffer dates back to the
             vendor’s live calendar.
           </p>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-zinc-700">
-              Cancellation Reason
-            </label>
-            <textarea
-              rows={3}
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="e.g., Event venue changed or postponed"
-              className="w-full rounded-xl border border-border-subtle bg-surface-canvas p-3 text-sm focus:border-brand-primary focus:outline-none"
-            />
-          </div>
+          <Textarea
+            label="Cancellation Reason"
+            rows={3}
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="e.g., Event venue changed or postponed"
+          />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setCancelOpen(false)}>
               Keep Booking

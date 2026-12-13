@@ -4,6 +4,8 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
+  FileSpreadsheet,
   Package,
   Plus,
   ShieldCheck,
@@ -13,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ComingSoonBanner } from '@/components/ui/ComingSoonBanner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -59,12 +62,12 @@ export function VendorDashboardPage() {
         : 'warning';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       {/* Store Header + Quick Actions */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface-card p-5 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface-card p-5 shadow-2xs sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-bold text-brand-ink">{vendor.businessName}</h2>
+            <h2 className="text-2xl font-extrabold text-brand-ink">{vendor.businessName}</h2>
             <Badge tone={approvalTone}>{vendor.approvalStatus}</Badge>
           </div>
           <p className="mt-1 text-xs text-zinc-500">
@@ -91,6 +94,18 @@ export function VendorDashboardPage() {
               Create Package
             </Button>
           </Link>
+          <Link to="/vendor/bookings">
+            <Button variant="outline" size="sm">
+              <ClipboardList className="h-4 w-4" />
+              Bookings
+            </Button>
+          </Link>
+          <Link to="/vendor/quotations">
+            <Button variant="ghost" size="sm">
+              <FileSpreadsheet className="h-4 w-4" />
+              Quotes
+            </Button>
+          </Link>
           <Link to="/vendor/kyc">
             <Button variant="ghost" size="sm">
               KYC Status
@@ -104,10 +119,14 @@ export function VendorDashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="space-y-1.5">
           <div className="flex items-center justify-between text-zinc-500">
-            <span className="text-xs font-semibold uppercase">Equipment Catalogue</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              Equipment Catalogue
+            </span>
             <Store className="h-4 w-4 text-brand-primary" />
           </div>
-          <p className="text-2xl font-extrabold text-brand-ink">{counts.totalActiveEquipment}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {counts.totalActiveEquipment}
+          </p>
           <p className="text-xs text-zinc-500">
             {counts.availableEquipmentCount} available • {counts.unavailableEquipmentCount} paused •{' '}
             {counts.archivedEquipmentCount} archived
@@ -116,10 +135,10 @@ export function VendorDashboardPage() {
 
         <Card className="space-y-1.5">
           <div className="flex items-center justify-between text-zinc-500">
-            <span className="text-xs font-semibold uppercase">Event Packages</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">Event Packages</span>
             <Package className="h-4 w-4 text-brand-secondary" />
           </div>
-          <p className="text-2xl font-extrabold text-brand-ink">{counts.totalPackages}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">{counts.totalPackages}</p>
           <p className="text-xs text-zinc-500">
             {counts.activePackagesCount} active packages published
           </p>
@@ -127,7 +146,7 @@ export function VendorDashboardPage() {
 
         <Card className="space-y-1.5">
           <div className="flex items-center justify-between text-zinc-500">
-            <span className="text-xs font-semibold uppercase">KYC Verification</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">KYC Verification</span>
             <ShieldCheck className="h-4 w-4 text-brand-secondary" />
           </div>
           <p className="text-lg font-bold text-brand-ink">{kycStatus.approvalStatus}</p>
@@ -139,16 +158,34 @@ export function VendorDashboardPage() {
 
         <Card className="space-y-1.5">
           <div className="flex items-center justify-between text-zinc-500">
-            <span className="text-xs font-semibold uppercase">14-Day Stock Alerts</span>
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              14-Day Stock Alerts
+            </span>
             <CalendarClock className="h-4 w-4 text-brand-accent" />
           </div>
-          <p className="text-2xl font-extrabold text-brand-ink">{inventoryWarnings.length}</p>
+          <p className="font-mono text-2xl font-extrabold text-brand-ink">
+            {inventoryWarnings.length}
+          </p>
           <p className="text-xs text-zinc-500">
             <Link to="/vendor/calendar" className="font-medium text-brand-primary hover:underline">
               Inspect Inventory Calendar →
             </Link>
           </p>
         </Card>
+      </div>
+
+      {/* Explicit Phase 7/8 Coming Soon Disclaimer (No Fabricated Revenue/Earnings) */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ComingSoonBanner
+          phaseLabel="Phase 7"
+          title="Settlements, Commissions & Payout Ledger"
+          description="Live net earnings, Razorpay capture splits, and automated payout settlements activate in Phase 7. TentKart never displays fabricated revenue figures."
+        />
+        <ComingSoonBanner
+          phaseLabel="Phase 8"
+          title="Customer Ratings & Post-Event Reviews"
+          description="Verified post-event customer ratings, moderation replies, and rating analytics will activate in Phase 8."
+        />
       </div>
 
       {/* Inventory Warnings & Recent Catalogue Changes */}
@@ -160,7 +197,7 @@ export function VendorDashboardPage() {
               to="/vendor/calendar"
               className="text-xs font-semibold text-brand-primary hover:underline"
             >
-              Open Calendar
+              Open Calendar →
             </Link>
           </div>
 

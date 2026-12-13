@@ -1,9 +1,20 @@
 import { useQueries } from '@tanstack/react-query';
-import { AlertTriangle, Calendar, Info, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  Info,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Trash2,
+} from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { formatPaiseToINR } from '@/lib/format';
 import { computeCartEstimate, useCartStore } from '@/stores/useCartStore';
@@ -12,6 +23,7 @@ import { EquipmentImage } from './components/EquipmentImage';
 import { fetchEquipmentAvailability } from './marketplaceApi';
 
 export function CartPage() {
+  const navigate = useNavigate();
   const {
     vendor,
     eventStartDate,
@@ -23,6 +35,7 @@ export function CartPage() {
     clearCart,
   } = useCartStore();
   const pushToast = useToastStore((s) => s.pushToast);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const equipmentItems = items.filter((i) => i.itemType === 'EQUIPMENT');
 
@@ -58,9 +71,7 @@ export function CartPage() {
           description="Discover nearby approved tent houses, pick your event dates, and add equipment or packages from one vendor."
           icon={<ShoppingCart className="h-6 w-6" />}
           actionLabel="Explore Nearby Tent Houses"
-          onAction={() => {
-            window.location.href = '/search';
-          }}
+          onAction={() => navigate('/search')}
         />
       </div>
     );
@@ -70,7 +81,7 @@ export function CartPage() {
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-brand-ink">Your Draft Rental Cart</h1>
+          <h1 className="text-2xl font-extrabold text-brand-ink">Your Draft Rental Cart</h1>
           <p className="text-xs text-zinc-500">
             Single-vendor cart for{' '}
             <Link
@@ -81,7 +92,7 @@ export function CartPage() {
             </Link>
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={clearCart}>
+        <Button variant="ghost" size="sm" onClick={() => setConfirmClearOpen(true)}>
           <Trash2 className="h-4 w-4" />
           Clear Cart
         </Button>
@@ -95,7 +106,7 @@ export function CartPage() {
               <Calendar className="h-4 w-4 text-brand-primary" />
               Event Rental Period ({estimate.rentalDays} day{estimate.rentalDays === 1 ? '' : 's'})
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
                 aria-label="Cart event start date"
@@ -131,7 +142,7 @@ export function CartPage() {
                 key={`${item.itemType}-${item.sourceId}`}
                 className="flex flex-col gap-4 p-4 sm:flex-row"
               >
-                <div className="h-24 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:w-28">
+                <div className="h-28 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:w-32">
                   <EquipmentImage src={item.imageUrl} alt={item.name} className="h-full w-full" />
                 </div>
 
@@ -145,6 +156,9 @@ export function CartPage() {
                       <p className="text-xs text-zinc-500">
                         {formatPaiseToINR(item.dailyRatePaise)}/{item.unitLabel}/day ×{' '}
                         {estimate.rentalDays} days
+                        {item.securityDepositPaise > 0
+                          ? ` • Deposit ${formatPaiseToINR(item.securityDepositPaise)}/${item.unitLabel}`
+                          : ''}
                       </p>
                     </div>
                     <button
@@ -238,8 +252,9 @@ export function CartPage() {
               <p className="flex items-start gap-2">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <span>
-                  Totals below are indicative client estimates. Exact pricing, Google Maps road
-                  delivery charges, and inventory reservation occur server-side in Phases 6–7.
+                  Totals below are client estimates. Exact server-verified pricing, distance fees,
+                  and atomic inventory holds are computed at Checkout (Razorpay capture activates in
+                  Phase 7).
                 </span>
               </p>
             </div>
@@ -264,14 +279,14 @@ export function CartPage() {
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt>Estimated GST (18%)</dt>
+                <dt>Provisional GST (18%)</dt>
                 <dd className="tabular-nums-money font-semibold text-brand-ink">
                   {formatPaiseToINR(estimate.estimatedGstPaise)}
                 </dd>
               </div>
-              <div className="flex justify-between border-t border-border-subtle pt-2">
-                <dt>Refundable Security Deposit</dt>
-                <dd className="tabular-nums-money font-semibold text-brand-secondary">
+              <div className="flex justify-between rounded-lg bg-teal-50 px-2.5 py-2 text-teal-900">
+                <dt className="font-medium">Refundable Security Deposit</dt>
+                <dd className="tabular-nums-money font-bold">
                   {formatPaiseToINR(estimate.estimatedDepositPaise)}
                 </dd>
               </div>
@@ -281,7 +296,7 @@ export function CartPage() {
                   {formatPaiseToINR(estimate.estimatedGrandTotalPaise)}
                 </dd>
               </div>
-              <div className="flex justify-between text-xs text-brand-primary font-semibold">
+              <div className="flex justify-between text-xs font-semibold text-brand-primary">
                 <dt>Est. Advance ({estimate.advancePercent}%)</dt>
                 <dd className="tabular-nums-money">
                   {formatPaiseToINR(estimate.estimatedAdvancePaise)}
@@ -290,7 +305,10 @@ export function CartPage() {
             </dl>
 
             <Link to="/checkout" className="block">
-              <Button className="w-full">Proceed to Checkout</Button>
+              <Button size="lg" className="w-full">
+                Proceed to Checkout
+                <ArrowRight className="h-4 w-4" />
+              </Button>
             </Link>
 
             <Link
@@ -302,6 +320,19 @@ export function CartPage() {
           </Card>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onClose={() => setConfirmClearOpen(false)}
+        onConfirm={() => {
+          clearCart();
+          setConfirmClearOpen(false);
+          pushToast({ variant: 'info', title: 'Cart cleared' });
+        }}
+        title="Clear Draft Rental Cart?"
+        description={`Remove all ${items.length} item(s) for ${vendor.businessName} from your cart?`}
+        confirmLabel="Clear Cart"
+      />
     </div>
   );
 }

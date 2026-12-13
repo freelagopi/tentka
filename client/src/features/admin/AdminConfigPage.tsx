@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useUnsavedChangesWarning } from '@/hooks/useUnsavedChangesWarning';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { useToastStore } from '@/stores/useToastStore';
 import { fetchAdminPlatformConfig, updateAdminPlatformConfig } from './adminApi';
@@ -56,6 +57,8 @@ export function AdminConfigPage() {
       });
     }
   }, [configQuery.data, form]);
+
+  useUnsavedChangesWarning(form.formState.isDirty);
 
   const updateMutation = useMutation({
     mutationFn: (values: ConfigFormValues) => updateAdminPlatformConfig(values),
@@ -136,6 +139,17 @@ export function AdminConfigPage() {
             onSubmit={form.handleSubmit((vals) => updateMutation.mutate(vals))}
             className="space-y-5"
           >
+            {form.formState.isDirty && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-950"
+              >
+                <span>Unsaved configuration changes pending.</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => form.reset()}>
+                  Reset
+                </Button>
+              </div>
+            )}
             <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
               <Landmark className="h-5 w-5 text-brand-primary" />
               <h3 className="font-semibold text-brand-ink">Global Policy Parameters</h3>

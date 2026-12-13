@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, ChevronRight, ClipboardList, Store } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { PaginationBar } from '@/components/ui/PaginationBar';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { formatPaiseToINR } from '@/lib/format';
 import { fetchMyBookings, getBookingStatusTone } from './bookingApi';
 
@@ -17,6 +21,7 @@ const STATUS_TABS = [
 ];
 
 export function CustomerBookingsPage() {
+  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
 
@@ -26,15 +31,15 @@ export function CustomerBookingsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-brand-ink">My Event Bookings</h1>
           <p className="mt-1 text-sm text-zinc-600">
             Track live inventory allocations, immutable quote snapshots, and vendor decisions.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to="/quotations">
             <Button variant="outline" size="sm">
               My Quotations
@@ -46,11 +51,13 @@ export function CustomerBookingsPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Booking status filters">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.value}
             type="button"
+            role="tab"
+            aria-selected={statusFilter === tab.value}
             onClick={() => {
               setStatusFilter(tab.value);
               setPage(1);
@@ -68,36 +75,35 @@ export function CustomerBookingsPage() {
 
       {bookingsQuery.isLoading ? (
         <div className="space-y-4">
-          {[1, 2, 3].map((idx) => (
-            <Card key={idx} className="h-32 animate-pulse bg-zinc-100" />
-          ))}
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
         </div>
       ) : bookingsQuery.isError ? (
-        <Card className="p-6 text-center">
-          <p className="text-sm font-semibold text-red-700">Failed to load your bookings.</p>
-          <Button className="mt-3" size="sm" onClick={() => bookingsQuery.refetch()}>
-            Retry
-          </Button>
-        </Card>
+        <ErrorState
+          title="Failed to load your bookings"
+          message="Could not retrieve booking records from TentKart servers."
+          onRetry={() => void bookingsQuery.refetch()}
+        />
       ) : !bookingsQuery.data || bookingsQuery.data.items.length === 0 ? (
-        <Card className="p-10 text-center">
-          <ClipboardList className="mx-auto h-10 w-10 text-zinc-400" />
-          <h2 className="mt-3 text-base font-bold text-brand-ink">No bookings found</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Start by exploring local tent house vendors and adding items to your cart.
-          </p>
-          <Link to="/search" className="mt-5 inline-block">
-            <Button size="sm">Find Vendors</Button>
-          </Link>
-        </Card>
+        <EmptyState
+          icon={<ClipboardList className="h-6 w-6" />}
+          title="No bookings found"
+          description="Start by exploring local tent house vendors and adding items to your cart."
+          actionLabel="Find Vendors"
+          onAction={() => navigate('/search')}
+        />
       ) : (
         <div className="space-y-4">
           {bookingsQuery.data.items.map((booking) => {
             const vendorObj =
               typeof booking.vendorId === 'object' && booking.vendorId ? booking.vendorId : null;
             return (
-              <Card key={booking._id} className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
+              <Card
+                key={booking._id}
+                className="p-5 transition-colors hover:border-brand-primary/40"
+              >
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-brand-ink">
@@ -118,12 +124,13 @@ export function CustomerBookingsPage() {
                     <p className="flex items-center gap-1.5 text-xs text-zinc-600">
                       <Calendar className="h-3.5 w-3.5" />
                       {booking.eventDetails.eventStartDate} to {booking.eventDetails.eventEndDate} (
-                      {booking.eventDetails.rentalDays} days) • {booking.eventDetails.eventType}
+                      {booking.eventDetails.rentalDays} days) • {booking.eventDetails.eventType} •{' '}
+                      {booking.lineItems.length} line item(s)
                     </p>
                   </div>
 
-                  <div className="flex flex-col items-end gap-2">
-                    <div className="text-right">
+                  <div className="flex flex-row items-center justify-between gap-3 border-t border-border-subtle pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
+                    <div className="sm:text-right">
                       <p className="tabular-nums-money text-lg font-extrabold text-brand-ink">
                         {formatPaiseToINR(booking.priceSnapshot.grandTotalPaise)}
                       </p>
@@ -144,29 +151,12 @@ export function CustomerBookingsPage() {
             );
           })}
 
-          {bookingsQuery.data.meta.totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-zinc-500">
-                Page {bookingsQuery.data.meta.page} of {bookingsQuery.data.meta.totalPages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= bookingsQuery.data.meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <PaginationBar
+            page={bookingsQuery.data.meta.page}
+            totalPages={bookingsQuery.data.meta.totalPages}
+            totalItems={bookingsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </div>

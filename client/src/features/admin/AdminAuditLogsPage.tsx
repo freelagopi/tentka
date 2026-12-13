@@ -7,7 +7,9 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
+import { PaginationBar } from '@/components/ui/PaginationBar';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { AdminAuditLogEntry, fetchAdminAuditLogs } from './adminApi';
 
 export function AdminAuditLogsPage() {
@@ -16,14 +18,16 @@ export function AdminAuditLogsPage() {
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<AdminAuditLogEntry | null>(null);
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
+  const debouncedAction = useDebouncedValue(action.trim(), 300);
 
   const logsQuery = useQuery({
-    queryKey: ['admin-audit-logs', q, entityType, action, page],
+    queryKey: ['admin-audit-logs', debouncedQ, entityType, debouncedAction, page],
     queryFn: () =>
       fetchAdminAuditLogs({
-        q: q.trim() || undefined,
+        q: debouncedQ || undefined,
         entityType: entityType || undefined,
-        action: action.trim() || undefined,
+        action: debouncedAction || undefined,
         page,
         limit: 20,
       }),
@@ -145,30 +149,12 @@ export function AdminAuditLogsPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-zinc-600">
-            <span>
-              Page {logsQuery.data.meta.page} of {logsQuery.data.meta.totalPages} (
-              {logsQuery.data.meta.total} total)
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= logsQuery.data.meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            page={logsQuery.data.meta.page}
+            totalPages={logsQuery.data.meta.totalPages}
+            totalItems={logsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         </div>
       ) : null}
 

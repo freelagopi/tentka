@@ -13,7 +13,12 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
+import { PaginationBar } from '@/components/ui/PaginationBar';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Textarea } from '@/components/ui/Textarea';
 import {
   BookingRecord,
   BookingStatus,
@@ -139,18 +144,21 @@ export function VendorBookingsPage() {
 
       {bookingsQuery.isLoading ? (
         <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Card key={i} className="h-28 animate-pulse bg-zinc-100" />
-          ))}
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
         </div>
+      ) : bookingsQuery.isError ? (
+        <ErrorState
+          title="Could not load vendor bookings"
+          onRetry={() => void bookingsQuery.refetch()}
+        />
       ) : !bookingsQuery.data || bookingsQuery.data.items.length === 0 ? (
-        <Card className="p-10 text-center">
-          <ClipboardList className="mx-auto h-10 w-10 text-zinc-400" />
-          <h2 className="mt-3 text-base font-bold text-brand-ink">No vendor bookings found</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Incoming customer reservations and converted quotations for your shop will appear here.
-          </p>
-        </Card>
+        <EmptyState
+          icon={<ClipboardList className="h-6 w-6" />}
+          title="No vendor bookings found"
+          description="Incoming customer reservations and converted quotations for your shop will appear here."
+        />
       ) : (
         <div className="space-y-4">
           {bookingsQuery.data.items.map((booking) => {
@@ -183,9 +191,12 @@ export function VendorBookingsPage() {
                       {booking.eventDetails.eventType}
                     </p>
                     {booking.status === 'PENDING_PAYMENT' && (
-                      <p className="flex items-center gap-1 text-xs text-amber-700">
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-amber-700">
                         <Clock className="h-3.5 w-3.5" />
-                        Unpaid hold allocation — Phase 7 payment capture unlocks vendor approval.
+                        <span>
+                          Unpaid hold allocation — payment capture unlocks vendor approval
+                        </span>
+                        <Badge tone="warning">Coming Soon • Phase 7</Badge>
                       </p>
                     )}
                     {booking.status === 'AWAITING_VENDOR_APPROVAL' &&
@@ -268,6 +279,13 @@ export function VendorBookingsPage() {
               </Card>
             );
           })}
+
+          <PaginationBar
+            page={bookingsQuery.data.meta.page}
+            totalPages={bookingsQuery.data.meta.totalPages}
+            totalItems={bookingsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
@@ -328,12 +346,12 @@ export function VendorBookingsPage() {
           <p className="text-sm text-zinc-600">
             Rejecting releases all reserved inventory dates back to available stock immediately.
           </p>
-          <textarea
+          <Textarea
+            label="Rejection Reason"
             rows={3}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="Reason (minimum 5 characters)..."
-            className="w-full rounded-xl border border-border-subtle bg-surface-canvas p-3 text-sm"
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setRejectTarget(null)}>

@@ -11,6 +11,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { extractApiErrorMessage } from '@/lib/axios';
+import { useUnsavedChangesWarning } from '@/hooks/useUnsavedChangesWarning';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { fetchVendorProfile, updateVendorProfile, uploadVendorPublicImage } from './vendorApi';
@@ -134,9 +135,12 @@ export function VendorProfilePage({ mode = 'profile' }: { mode?: 'profile' | 'se
           },
         });
       }
+      form.reset(form.getValues());
       pushToast({ variant: 'success', title: 'Business profile saved' });
     },
   });
+
+  useUnsavedChangesWarning(form.formState.isDirty);
 
   const handleImageFile = async (type: 'logo' | 'banner', file?: File) => {
     if (!file) return;
@@ -190,6 +194,18 @@ export function VendorProfilePage({ mode = 'profile' }: { mode?: 'profile' | 'se
           {v.approvalStatus}
         </Badge>
       </div>
+
+      {form.formState.isDirty && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
+        >
+          <span>You have unsaved changes to your business profile.</span>
+          <Button type="button" size="sm" variant="outline" onClick={() => form.reset()}>
+            Discard Changes
+          </Button>
+        </div>
+      )}
 
       {saveMutation.isError && (
         <div

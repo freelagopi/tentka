@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Filter, MapPin, SlidersHorizontal, X } from 'lucide-react';
+import { Filter, MapPin, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
@@ -8,7 +8,10 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PaginationBar } from '@/components/ui/PaginationBar';
+import { Select } from '@/components/ui/Select';
+import { SkeletonCardGrid } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useLocationStore } from '@/stores/useLocationStore';
 import { LocationPickerModal } from './components/LocationPickerModal';
 import { VendorDiscoveryCard } from './components/VendorDiscoveryCard';
@@ -37,6 +40,10 @@ export function SearchDiscoveryPage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
 
+  const debouncedSearch = useDebouncedValue(searchQuery.trim(), 300);
+  const debouncedMinPrice = useDebouncedValue(minPriceInr, 300);
+  const debouncedMaxPrice = useDebouncedValue(maxPriceInr, 300);
+
   useEffect(() => {
     const paramCat = searchParams.get('categoryId') || '';
     setCategoryId(paramCat);
@@ -53,12 +60,12 @@ export function SearchDiscoveryPage() {
   });
 
   const minPricePaise =
-    minPriceInr.trim() && Number(minPriceInr) >= 0
-      ? Math.round(Number(minPriceInr) * 100)
+    debouncedMinPrice.trim() && Number(debouncedMinPrice) >= 0
+      ? Math.round(Number(debouncedMinPrice) * 100)
       : undefined;
   const maxPricePaise =
-    maxPriceInr.trim() && Number(maxPriceInr) >= 0
-      ? Math.round(Number(maxPriceInr) * 100)
+    debouncedMaxPrice.trim() && Number(debouncedMaxPrice) >= 0
+      ? Math.round(Number(debouncedMaxPrice) * 100)
       : undefined;
 
   const discoveryQuery = useQuery({
@@ -69,7 +76,7 @@ export function SearchDiscoveryPage() {
       city,
       eventStartDate,
       eventEndDate,
-      searchQuery,
+      debouncedSearch,
       categoryId,
       minPricePaise,
       maxPricePaise,
@@ -86,7 +93,7 @@ export function SearchDiscoveryPage() {
         city,
         startDate: eventStartDate,
         endDate: eventEndDate,
-        q: searchQuery || undefined,
+        q: debouncedSearch || undefined,
         categoryId: categoryId || undefined,
         minPricePaise,
         maxPricePaise,
@@ -99,13 +106,24 @@ export function SearchDiscoveryPage() {
       }),
   });
 
+  const activeCategoryName = categoriesQuery.data?.find((c) => c._id === categoryId)?.name;
+  const hasActiveFilters = Boolean(
+    debouncedSearch ||
+    categoryId ||
+    maxDistanceMeters ||
+    minRating ||
+    minPriceInr ||
+    maxPriceInr ||
+    !availableOnly,
+  );
+
   const resetFilters = () => {
     setCategoryId('');
     setMaxDistanceMeters(undefined);
     setMinRating(undefined);
     setMinPriceInr('');
     setMaxPriceInr('');
-    setAvailableOnly(false);
+    setAvailableOnly(true);
     setSearchQuery('');
     setSearchParams({});
     setPage(1);
@@ -121,34 +139,42 @@ export function SearchDiscoveryPage() {
         <button
           type="button"
           onClick={resetFilters}
-          className="text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline cursor-pointer"
         >
+          <RotateCcw className="h-3 w-3" />
           Reset all
         </button>
       </div>
 
+      {/* Keyword Search inside Filter Sidebar */}
+      <Input
+        label="Search Shop or Gear"
+        leftIcon={<Search className="h-3.5 w-3.5" />}
+        placeholder="e.g. Pandal, Generator..."
+        value={searchQuery}
+        onChange={(e) => {
+          setSearchQuery(e.target.value);
+          setPage(1);
+        }}
+      />
+
       {/* Category Select */}
-      <div className="space-y-1.5">
-        <label htmlFor="filter-category" className="block text-xs font-semibold text-zinc-700">
-          Equipment Category
-        </label>
-        <select
-          id="filter-category"
-          value={categoryId}
-          onChange={(e) => {
-            setCategoryId(e.target.value);
-            setPage(1);
-          }}
-          className="w-full h-10 rounded-xl border border-border-subtle bg-surface-card px-3 text-sm text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
-        >
-          <option value="">All Categories</option>
-          {categoriesQuery.data?.map((c) => (
-            <option key={c._id} value={c._id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select
+        id="filter-category"
+        label="Equipment Category"
+        value={categoryId}
+        onChange={(e) => {
+          setCategoryId(e.target.value);
+          setPage(1);
+        }}
+      >
+        <option value="">All Categories</option>
+        {categoriesQuery.data?.map((c) => (
+          <option key={c._id} value={c._id}>
+            {c.name}
+          </option>
+        ))}
+      </Select>
 
       {/* Distance */}
       <div className="space-y-2">
@@ -215,7 +241,7 @@ export function SearchDiscoveryPage() {
                 setMinRating((prev) => (prev === rating ? undefined : rating));
                 setPage(1);
               }}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 minRating === rating
                   ? 'border-brand-secondary bg-teal-50 text-brand-secondary'
                   : 'border-border-subtle bg-surface-card text-zinc-700 hover:bg-zinc-50'
@@ -252,9 +278,9 @@ export function SearchDiscoveryPage() {
     <div className="space-y-6 pb-8">
       {/* Top Bar */}
       <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-brand-ink">Discover Nearby Tent Houses</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-extrabold text-brand-ink">Discover Nearby Tent Houses</h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
@@ -294,7 +320,7 @@ export function SearchDiscoveryPage() {
               setSort(e.target.value as typeof sort);
               setPage(1);
             }}
-            className="h-9 rounded-xl border border-border-subtle bg-surface-card px-3 text-xs font-medium text-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
+            className="h-9 rounded-xl border border-border-subtle bg-surface-card px-3 text-xs font-medium text-brand-ink focus:border-brand-primary focus:outline-none"
           >
             <option value="distance">Sort: Nearest First</option>
             <option value="rating">Sort: Top Rated</option>
@@ -304,7 +330,73 @@ export function SearchDiscoveryPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+      {/* Active Filter Chips */}
+      {hasActiveFilters && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-zinc-500">Active filters:</span>
+          {debouncedSearch && (
+            <Badge tone="neutral" className="gap-1.5">
+              Query: “{debouncedSearch}”
+              <button
+                type="button"
+                aria-label="Clear search query"
+                onClick={() => setSearchQuery('')}
+                className="cursor-pointer hover:text-brand-ink"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          {activeCategoryName && (
+            <Badge tone="primary" className="gap-1.5">
+              {activeCategoryName}
+              <button
+                type="button"
+                aria-label="Clear category filter"
+                onClick={() => setCategoryId('')}
+                className="cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          {maxDistanceMeters && (
+            <Badge tone="teal" className="gap-1.5">
+              ≤ {Math.round(maxDistanceMeters / 1000)} km
+              <button
+                type="button"
+                aria-label="Clear distance filter"
+                onClick={() => setMaxDistanceMeters(undefined)}
+                className="cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          {minRating && (
+            <Badge tone="teal" className="gap-1.5">
+              ★ {minRating}+
+              <button
+                type="button"
+                aria-label="Clear rating filter"
+                onClick={() => setMinRating(undefined)}
+                className="cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="font-semibold text-brand-primary hover:underline cursor-pointer"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[290px_1fr]">
         {/* Desktop Filter Sidebar */}
         <aside className="hidden lg:block">
           <Card className="sticky top-24 p-5">{filterPanelContent}</Card>
@@ -340,18 +432,7 @@ export function SearchDiscoveryPage() {
         {/* Discovery Results */}
         <div className="space-y-6">
           {discoveryQuery.isLoading ? (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="space-y-3 rounded-2xl border border-border-subtle bg-white p-4"
-                >
-                  <Skeleton className="aspect-[16/10] w-full" />
-                  <Skeleton className="h-5 w-2/3" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
-              ))}
-            </div>
+            <SkeletonCardGrid count={6} />
           ) : discoveryQuery.isError ? (
             <ErrorState
               title="Search request failed"
@@ -366,29 +447,12 @@ export function SearchDiscoveryPage() {
                 ))}
               </div>
 
-              {discoveryQuery.data.meta.totalPages > 1 && (
-                <div className="flex items-center justify-center gap-3 pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Previous
-                  </Button>
-                  <span className="text-xs font-medium text-zinc-600">
-                    Page {discoveryQuery.data.meta.page} of {discoveryQuery.data.meta.totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={page >= discoveryQuery.data.meta.totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
-              )}
+              <PaginationBar
+                page={discoveryQuery.data.meta.page}
+                totalPages={discoveryQuery.data.meta.totalPages}
+                totalItems={discoveryQuery.data.meta.total}
+                onPageChange={setPage}
+              />
             </>
           ) : (
             <EmptyState

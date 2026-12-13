@@ -17,6 +17,9 @@ import { z } from 'zod';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
+import { EquipmentImage } from '@/features/marketplace/components/EquipmentImage';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { formatDistanceMeters, formatPaiseToINR } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -104,7 +107,6 @@ export function CheckoutPage() {
   const watchedLat = watch('venueLat');
   const watchedPaymentMode = watch('paymentMode');
 
-  // Countdown tick when customer locks an inventory hold
   useEffect(() => {
     if (!activeHold) {
       setHoldSecondsLeft(0);
@@ -250,7 +252,7 @@ export function CheckoutPage() {
           <p className="mt-2 text-sm text-zinc-600">
             Select equipment or event packages from a verified TentKart vendor before checking out.
           </p>
-          <div className="mt-6 flex justify-center gap-3">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link to="/search">
               <Button>Explore Vendors</Button>
             </Link>
@@ -268,7 +270,7 @@ export function CheckoutPage() {
   const secsLeft = String(holdSecondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-brand-ink">
@@ -283,6 +285,28 @@ export function CheckoutPage() {
             Edit Cart
           </Button>
         </Link>
+      </div>
+
+      {/* Stepper */}
+      <div className="grid gap-2 rounded-2xl border border-border-subtle bg-surface-card p-3 text-xs sm:grid-cols-3">
+        <div className="flex items-center gap-2 rounded-xl bg-surface-canvas px-3 py-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-primary font-mono text-[11px] font-bold text-white">
+            1
+          </span>
+          <span className="font-semibold text-brand-ink">Optional 15m Stock Hold</span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-canvas px-3 py-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-secondary font-mono text-[11px] font-bold text-white">
+            2
+          </span>
+          <span className="font-semibold text-brand-ink">Venue &amp; Server Quote Preview</span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-canvas px-3 py-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-zinc-700 font-mono text-[11px] font-bold text-white">
+            3
+          </span>
+          <span className="font-semibold text-brand-ink">Confirm Pending Payment</span>
+        </div>
       </div>
 
       {/* Hold Lock Banner */}
@@ -368,81 +392,50 @@ export function CheckoutPage() {
             </h2>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">Event Type</label>
-                <input
-                  {...register('eventType')}
-                  className="h-10 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-sm focus:border-brand-primary focus:outline-none"
-                />
-                {errors.eventType && (
-                  <p className="mt-1 text-xs text-red-600">{errors.eventType.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                  On-Site Contact Phone
-                </label>
-                <input
-                  {...register('contactPhone')}
-                  className="h-10 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 text-sm focus:border-brand-primary focus:outline-none"
-                />
-                {errors.contactPhone && (
-                  <p className="mt-1 text-xs text-red-600">{errors.contactPhone.message}</p>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                Full Event Venue Address
-              </label>
-              <textarea
-                rows={2}
-                {...register('venueAddress')}
-                className="w-full rounded-xl border border-border-subtle bg-surface-canvas p-3 text-sm focus:border-brand-primary focus:outline-none"
+              <Input
+                label="Event Type"
+                error={errors.eventType?.message}
+                {...register('eventType')}
               />
-              {errors.venueAddress && (
-                <p className="mt-1 text-xs text-red-600">{errors.venueAddress.message}</p>
-              )}
+              <Input
+                label="On-Site Contact Phone"
+                error={errors.contactPhone?.message}
+                {...register('contactPhone')}
+              />
             </div>
+
+            <Textarea
+              label="Full Event Venue Address"
+              rows={2}
+              error={errors.venueAddress?.message}
+              {...register('venueAddress')}
+            />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                  Venue Latitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  {...register('venueLat')}
-                  className="h-10 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 font-mono text-xs focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                  Venue Longitude
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  {...register('venueLng')}
-                  className="h-10 w-full rounded-xl border border-border-subtle bg-surface-canvas px-3 font-mono text-xs focus:border-brand-primary focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-zinc-700">
-                Setup Instructions / Notes (Optional)
-              </label>
-              <textarea
-                rows={2}
-                {...register('notes')}
-                placeholder="Gate width, preferred delivery timing, generator placement..."
-                className="w-full rounded-xl border border-border-subtle bg-surface-canvas p-3 text-sm focus:border-brand-primary focus:outline-none"
+              <Input
+                label="Venue Latitude"
+                type="number"
+                step="any"
+                className="font-mono text-xs"
+                error={errors.venueLat?.message}
+                {...register('venueLat')}
+              />
+              <Input
+                label="Venue Longitude"
+                type="number"
+                step="any"
+                className="font-mono text-xs"
+                error={errors.venueLng?.message}
+                {...register('venueLng')}
               />
             </div>
+
+            <Textarea
+              label="Setup Instructions / Notes (Optional)"
+              rows={2}
+              placeholder="Gate width, preferred delivery timing, generator placement..."
+              {...register('notes')}
+            />
 
             <div className="border-t border-border-subtle pt-3">
               <p className="mb-2 text-xs font-semibold text-zinc-700">Payment Schedule Option</p>
@@ -452,17 +445,22 @@ export function CheckoutPage() {
                     type="radio"
                     value="ADVANCE"
                     {...register('paymentMode')}
-                    className="mt-1"
+                    className="mt-1 accent-brand-primary"
                   />
                   <div>
                     <p className="text-sm font-semibold text-brand-ink">Advance Booking Payment</p>
                     <p className="text-xs text-zinc-500">
-                      Pay configured advance percentage now; settle balance before dispatch.
+                      Pay configured advance percentage; settle balance before dispatch.
                     </p>
                   </div>
                 </label>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border-subtle p-3 hover:bg-zinc-50">
-                  <input type="radio" value="FULL" {...register('paymentMode')} className="mt-1" />
+                  <input
+                    type="radio"
+                    value="FULL"
+                    {...register('paymentMode')}
+                    className="mt-1 accent-brand-primary"
+                  />
                   <div>
                     <p className="text-sm font-semibold text-brand-ink">Full Upfront Amount</p>
                     <p className="text-xs text-zinc-500">
@@ -483,15 +481,26 @@ export function CheckoutPage() {
               {items.map((item) => (
                 <div
                   key={`${item.itemType}-${item.sourceId}`}
-                  className="flex items-center justify-between py-2.5 text-sm"
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
                 >
-                  <div>
-                    <p className="font-semibold text-brand-ink">{item.name}</p>
-                    <p className="text-xs text-zinc-500">
-                      {item.itemType} × {item.quantity} unit(s)
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
+                      <EquipmentImage
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="h-full w-full"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-brand-ink">{item.name}</p>
+                      <p className="text-xs text-zinc-500">
+                        {item.itemType} × {item.quantity} unit(s)
+                      </p>
+                    </div>
                   </div>
-                  <Badge tone="neutral">{formatPaiseToINR(item.dailyRatePaise)}/day</Badge>
+                  <Badge tone="neutral" className="shrink-0">
+                    {formatPaiseToINR(item.dailyRatePaise)}/day
+                  </Badge>
                 </div>
               ))}
             </div>
@@ -609,13 +618,16 @@ export function CheckoutPage() {
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[11px] text-zinc-600">
-                  <div className="flex items-center gap-1.5 font-semibold text-zinc-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-brand-secondary" />
-                    Cancellation Policy Snapshot &amp; Phase 7 Payment Gate
+                  <div className="flex items-center justify-between gap-2 font-semibold text-zinc-800">
+                    <span className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-brand-secondary" />
+                      Razorpay Checkout Capture
+                    </span>
+                    <Badge tone="warning">Coming Soon • Phase 7</Badge>
                   </div>
                   <p className="mt-1">
                     Submitting creates your booking in <code>PENDING_PAYMENT</code> and reserves
-                    inventory. Live Razorpay checkout capture activates in Phase 7.
+                    inventory. Live payment capture activates in Phase 7.
                   </p>
                 </div>
 

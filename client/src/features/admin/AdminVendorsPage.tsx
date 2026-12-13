@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { PaginationBar } from '@/components/ui/PaginationBar';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { fetchAdminVendors, KycVerificationStatus, VendorApprovalStatus } from './adminApi';
 import { formatBpsToPercent } from './adminSchemas';
 
@@ -35,12 +37,13 @@ export function AdminVendorsPage({
   const [kycStatus, setKycStatus] = useState<string>('ALL');
   const [sort, setSort] = useState<string>('newest');
   const [page, setPage] = useState(1);
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
 
   const vendorsQuery = useQuery({
-    queryKey: ['admin-vendors', q, approvalStatus, kycStatus, sort, page],
+    queryKey: ['admin-vendors', debouncedQ, approvalStatus, kycStatus, sort, page],
     queryFn: () =>
       fetchAdminVendors({
-        q: q.trim() || undefined,
+        q: debouncedQ || undefined,
         approvalStatus,
         kycStatus,
         sort,
@@ -212,31 +215,12 @@ export function AdminVendorsPage({
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="flex items-center justify-between text-xs text-zinc-600">
-            <span>
-              Page {vendorsQuery.data.meta.page} of {vendorsQuery.data.meta.totalPages} (
-              {vendorsQuery.data.meta.total} total)
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= vendorsQuery.data.meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            page={vendorsQuery.data.meta.page}
+            totalPages={vendorsQuery.data.meta.totalPages}
+            totalItems={vendorsQuery.data.meta.total}
+            onPageChange={setPage}
+          />
         </div>
       ) : null}
     </div>

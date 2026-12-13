@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { useToastStore } from '@/stores/useToastStore';
 import {
@@ -30,12 +31,13 @@ export function AdminKycPage() {
     decision: 'VERIFIED' | 'REJECTED';
   } | null>(null);
   const [reason, setReason] = useState('');
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
 
   const kycQuery = useQuery({
-    queryKey: ['admin-kyc-queue', q, statusFilter, page],
+    queryKey: ['admin-kyc-queue', debouncedQ, statusFilter, page],
     queryFn: () =>
       fetchAdminKycQueue({
-        q: q.trim() || undefined,
+        q: debouncedQ || undefined,
         verificationStatus: statusFilter,
         page,
         limit: 12,

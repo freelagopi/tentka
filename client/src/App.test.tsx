@@ -215,7 +215,7 @@ describe('Phase 3 — TentKart Auth Regression, Marketplace Discovery, Storefron
     expect(await screen.findByText('German Waterproof Pagoda Tent')).toBeInTheDocument();
     expect(screen.getByText('5 available')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add to Cart/i }));
 
     // Conflict modal appears without wiping Vendor B's item yet
     expect(await screen.findByText('Replace Cart Items?')).toBeInTheDocument();

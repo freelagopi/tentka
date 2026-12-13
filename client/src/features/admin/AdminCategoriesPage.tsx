@@ -6,11 +6,13 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { Textarea } from '@/components/ui/Textarea';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { useToastStore } from '@/stores/useToastStore';
 import {
@@ -235,17 +237,7 @@ export function AdminCategoriesPage() {
               {...form.register('displayOrder')}
             />
           </div>
-          <div>
-            <label htmlFor="cat-desc" className="mb-1.5 block text-sm font-medium text-brand-ink">
-              Description
-            </label>
-            <textarea
-              id="cat-desc"
-              rows={2}
-              className="w-full rounded-xl border border-border-subtle p-2.5 text-sm"
-              {...form.register('description')}
-            />
-          </div>
+          <Textarea id="cat-desc" label="Description" rows={2} {...form.register('description')} />
           <label className="flex items-center gap-2 text-sm text-brand-ink">
             <input
               type="checkbox"
@@ -265,30 +257,15 @@ export function AdminCategoriesPage() {
         </form>
       </Modal>
 
-      <Modal
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
         title="Delete Unused Category?"
-        description="Categories referenced by any equipment record cannot be deleted."
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-zinc-700">
-            Delete <strong>{deleteTarget?.name}</strong> permanently?
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              isLoading={deleteMutation.isPending}
-              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
-            >
-              Confirm Delete
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        description={`Delete "${deleteTarget?.name || ''}" permanently? Categories referenced by any equipment record cannot be deleted.`}
+        confirmLabel="Confirm Delete"
+        isLoading={deleteMutation.isPending}
+      />
     </div>
   );
 }

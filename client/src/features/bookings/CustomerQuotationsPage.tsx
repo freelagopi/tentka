@@ -5,6 +5,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { formatPaiseToINR } from '@/lib/format';
 import { useToastStore } from '@/stores/useToastStore';
@@ -20,6 +24,7 @@ export function CustomerQuotationsPage() {
   const [paymentModeByQuote, setPaymentModeByQuote] = useState<Record<string, 'ADVANCE' | 'FULL'>>(
     {},
   );
+  const [rejectConfirmId, setRejectConfirmId] = useState<string | null>(null);
   const pushToast = useToastStore((s) => s.pushToast);
   const navigate = useNavigate();
 
@@ -55,7 +60,8 @@ export function CustomerQuotationsPage() {
   const rejectMutation = useMutation({
     mutationFn: (quotationId: string) => rejectQuotationRequest(quotationId),
     onSuccess: () => {
-      pushToast({ variant: 'info', title: 'Quotation rejected' });
+      setRejectConfirmId(null);
+      pushToast({ variant: 'info', title: 'Quotation declined' });
       void quotationsQuery.refetch();
     },
     onError: (err) => {
@@ -68,8 +74,8 @@ export function CustomerQuotationsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-brand-ink">
             Custom Quotation Requests
@@ -86,13 +92,15 @@ export function CustomerQuotationsPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Quotation status filters">
         {['ALL', 'REQUESTED', 'QUOTED', 'CONVERTED', 'DECLINED_BY_VENDOR', 'EXPIRED'].map((st) => (
           <button
             key={st}
             type="button"
+            role="tab"
+            aria-selected={statusFilter === st}
             onClick={() => setStatusFilter(st)}
-            className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold ${
+            className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
               statusFilter === st
                 ? 'border-brand-primary bg-brand-primary-soft text-brand-primary'
                 : 'border-border-subtle bg-surface-card text-zinc-600 hover:bg-zinc-50'
@@ -105,22 +113,22 @@ export function CustomerQuotationsPage() {
 
       {quotationsQuery.isLoading ? (
         <div className="space-y-4">
-          {[1, 2].map((i) => (
-            <Card key={i} className="h-36 animate-pulse bg-zinc-100" />
-          ))}
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
+      ) : quotationsQuery.isError ? (
+        <ErrorState
+          title="Could not load custom quotations"
+          onRetry={() => void quotationsQuery.refetch()}
+        />
       ) : !quotationsQuery.data || quotationsQuery.data.items.length === 0 ? (
-        <Card className="p-10 text-center">
-          <FileSpreadsheet className="mx-auto h-10 w-10 text-zinc-400" />
-          <h2 className="mt-3 text-base font-bold text-brand-ink">No custom quotations yet</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Visit any vendor storefront to request a bespoke event quote tailored to your guest
-            count and equipment list.
-          </p>
-          <Link to="/search" className="mt-5 inline-block">
-            <Button size="sm">Discover Vendors</Button>
-          </Link>
-        </Card>
+        <EmptyState
+          icon={<FileSpreadsheet className="h-6 w-6" />}
+          title="No custom quotations yet"
+          description="Visit any vendor storefront to request a bespoke event quote tailored to your guest count and equipment list."
+          actionLabel="Discover Vendors"
+          onAction={() => navigate('/search')}
+        />
       ) : (
         <div className="space-y-4">
           {quotationsQuery.data.items.map((quote) => {
@@ -168,6 +176,19 @@ export function CustomerQuotationsPage() {
                   )}
                 </div>
 
+                <div className="flex flex-wrap gap-2 rounded-xl bg-surface-canvas p-3 text-xs text-zinc-700">
+                  {quote.items.map((item, idx) => (
+                    <span
+                      key={`${item.sourceId}-${idx}`}
+                      className="rounded-lg border border-border-subtle bg-surface-card px-2.5 py-1 font-medium"
+                    >
+                      {item.nameSnapshot} × {item.quantity} (
+                      {formatPaiseToINR(item.unitDailyRatePaise)}
+                      /day)
+                    </span>
+                  ))}
+                </div>
+
                 {quote.vendorResponseNotes && (
                   <div className="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700">
                     <strong>Vendor Note:</strong> {quote.vendorResponseNotes}
@@ -209,8 +230,7 @@ export function CustomerQuotationsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          isLoading={rejectMutation.isPending}
-                          onClick={() => rejectMutation.mutate(quote._id)}
+                          onClick={() => setRejectConfirmId(quote._id)}
                         >
                           <XCircle className="h-3.5 w-3.5" />
                           Decline Quote
@@ -232,6 +252,18 @@ export function CustomerQuotationsPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(rejectConfirmId)}
+        onClose={() => setRejectConfirmId(null)}
+        onConfirm={() => {
+          if (rejectConfirmId) rejectMutation.mutate(rejectConfirmId);
+        }}
+        title="Decline Vendor Quotation?"
+        description="Declining closes this vendor proposal. You can submit a fresh custom quote request anytime."
+        confirmLabel="Decline Quote"
+        isLoading={rejectMutation.isPending}
+      />
     </div>
   );
 }
