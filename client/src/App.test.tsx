@@ -566,7 +566,8 @@ describe('Phase 4 — Vendor Dashboard, Equipment Catalogue, Packages, Calendar 
     window.history.pushState({}, '', '/vendor/equipment');
     render(<App />);
 
-    expect(await screen.findByText('Maharaja Sofa Set')).toBeInTheDocument();
+    const sofaMatches = await screen.findAllByText('Maharaja Sofa Set');
+    expect(sofaMatches.length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole('button', { name: /Add Equipment/i }));
     const nameInput = await screen.findByLabelText(/Equipment Name/i);

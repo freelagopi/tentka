@@ -19,6 +19,7 @@ import {
   Package,
   Search,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
   Tent,
   Truck,
@@ -35,11 +36,19 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton, SkeletonCardGrid } from '@/components/ui/Skeleton';
 import { formatPaiseToINR } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { CartItem, CartVendorInfo, useCartStore } from '@/stores/useCartStore';
 import { useLocationStore } from '@/stores/useLocationStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { EquipmentImage } from './components/EquipmentImage';
 import { LocationPickerModal } from './components/LocationPickerModal';
+import { SwitchVendorModal } from './components/SwitchVendorModal';
 import { VendorDiscoveryCard } from './components/VendorDiscoveryCard';
-import { fetchCategories, fetchFeaturedMarketplace, fetchNearbyVendors } from './marketplaceApi';
+import {
+  FeaturedEquipmentItem,
+  fetchCategories,
+  fetchFeaturedMarketplace,
+  fetchNearbyVendors,
+} from './marketplaceApi';
 
 const CATEGORY_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Tent,
@@ -55,6 +64,17 @@ const CATEGORY_ICON_MAP: Record<string, React.ComponentType<{ className?: string
   Zap,
   Flame,
 };
+
+const CATEGORY_PASTELS = [
+  'bg-orange-50/90 border-orange-100',
+  'bg-sky-50/90 border-sky-100',
+  'bg-violet-50/90 border-violet-100',
+  'bg-amber-50/90 border-amber-100',
+  'bg-rose-50/90 border-rose-100',
+  'bg-emerald-50/90 border-emerald-100',
+  'bg-teal-50/90 border-teal-100',
+  'bg-yellow-50/90 border-yellow-100',
+];
 
 const HOW_IT_WORKS_STEPS = [
   {
@@ -90,15 +110,15 @@ const HOW_IT_WORKS_STEPS = [
 const TRUST_PILLARS = [
   {
     icon: ShieldCheck,
-    title: 'Admin-Verified Vendors',
+    title: 'Approved Vendors Only',
     description:
-      'Only Super Admin approved tent houses with submitted KYC appear in public discovery.',
+      'Only Super Admin approved tent houses with verified KYC appear in public marketplace discovery.',
   },
   {
     icon: Truck,
     title: 'Buffer-Safe Calendars',
     description:
-      'Every reservation blocks prep and pickup days in the vendor timezone to prevent clashes.',
+      'Every reservation blocks setup and pickup days in the vendor timezone to prevent clashes.',
   },
   {
     icon: FileSpreadsheet,
@@ -121,8 +141,16 @@ export function CustomerHomePage() {
     setSearchQuery,
   } = useLocationStore();
   const { status, user } = useAuthStore();
+  const { attemptAddItem, replaceCartWithItem } = useCartStore();
+  const pushToast = useToastStore((s) => s.pushToast);
   const navigate = useNavigate();
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    vendor: CartVendorInfo;
+    item: CartItem;
+    existingVendorName: string;
+    newVendorName: string;
+  } | null>(null);
 
   const categoriesQuery = useQuery({
     queryKey: ['marketplace-categories'],
@@ -160,52 +188,157 @@ export function CustomerHomePage() {
     );
   };
 
-  return (
-    <div className="space-y-12 pb-10">
-      {/* Premium Hero Section */}
-      <section className="overflow-hidden rounded-3xl border border-border-subtle bg-surface-card shadow-xs">
-        <div className="grid gap-8 p-6 sm:p-9 lg:grid-cols-[1.25fr_1fr] lg:items-center">
-          <div className="space-y-4">
-            <Badge tone="teal">
-              <BadgeCheck className="h-3.5 w-3.5" />
-              Verified Event Infrastructure • Asia/Kolkata
-            </Badge>
+  const handleQuickAddEquipment = (item: FeaturedEquipmentItem) => {
+    if (!item.vendor) {
+      navigate('/search');
+      return;
+    }
 
-            <h1 className="text-3xl font-extrabold tracking-tight text-brand-ink sm:text-4xl lg:text-[2.6rem] lg:leading-[1.15]">
-              Everything you need for your event. Book nearby tent houses in minutes.
+    const nearbyMatch = nearbyQuery.data?.items.find((v) => v._id === item.vendor?._id);
+    const vendorMeta: CartVendorInfo = {
+      _id: item.vendor._id,
+      businessName: item.vendor.businessName,
+      slug: item.vendor.slug,
+      city: item.vendor.city,
+      advancePaymentPercent: nearbyMatch?.advancePaymentPercent ?? 30,
+      baseDeliveryFeePaise: 0,
+      defaultInstallationFeePaise: 0,
+    };
+
+    const cartItem: CartItem = {
+      itemType: 'EQUIPMENT',
+      sourceId: item._id,
+      name: item.name,
+      imageUrl: item.imageUrl,
+      unitLabel: item.unitLabel,
+      dailyRatePaise: item.dailyRatePaise,
+      installationChargePaise: 0,
+      securityDepositPaise: 0,
+      quantity: item.minOrderQuantity,
+      minOrderQuantity: item.minOrderQuantity,
+      maxKnownAvailable: item.availableQuantityForDates,
+    };
+
+    const outcome = attemptAddItem(vendorMeta, cartItem, {
+      startDate: eventStartDate,
+      endDate: eventEndDate,
+    });
+
+    if (outcome.status === 'VENDOR_CONFLICT') {
+      setPendingSwitch({
+        vendor: vendorMeta,
+        item: cartItem,
+        existingVendorName: outcome.existingVendorName,
+        newVendorName: outcome.newVendorName,
+      });
+    } else if (outcome.status === 'VALIDATION_ERROR') {
+      pushToast({ variant: 'warning', title: 'Cannot add item', description: outcome.message });
+    } else {
+      pushToast({ variant: 'success', title: 'Added to Cart', description: outcome.message });
+    }
+  };
+
+  return (
+    <div className="space-y-10 pb-10">
+      {/* Illustrated Pavilion Hero Banner + Floating Search Bar */}
+      <section className="relative">
+        <div className="relative overflow-hidden rounded-3xl border border-border-subtle bg-surface-warm shadow-xs">
+          {/* Right-aligned Pavilion Artwork */}
+          <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[58%] lg:block">
+            <img
+              src="/images/hero-pavilion.jpg"
+              alt=""
+              className="h-full w-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#FDF8F2] via-[#FDF8F2]/80 to-transparent" />
+          </div>
+
+          <div className="relative z-10 max-w-2xl space-y-4 p-6 pb-12 sm:p-10 sm:pb-14">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-brand-primary">
+              TENTKART
+            </span>
+
+            <h1 className="text-3xl font-extrabold tracking-tight text-brand-ink sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
+              Rent Event Infrastructure for Memorable Occasions
             </h1>
 
-            <p className="max-w-2xl text-sm leading-relaxed text-zinc-600 sm:text-base">
-              Discover verified shops serving{' '}
+            <p className="text-sm leading-relaxed text-zinc-600 sm:text-base">
+              Everything you need for your event — tents, seating, staging, décor and more from
+              verified vendors near{' '}
               <span className="font-semibold text-brand-ink">
                 {locality}, {city}
-              </span>{' '}
-              for{' '}
-              <span className="font-semibold text-brand-ink">
-                {eventStartDate} to {eventEndDate}
               </span>
-              . Compare live date-checked inventory, setup buffers, and transparent INR rates.
+              .
             </p>
 
-            {/* Quick Hero Search & Date Strip */}
-            <form
-              onSubmit={handleHeroSearch}
-              className="mt-2 grid gap-2.5 rounded-2xl border border-border-subtle bg-surface-canvas p-2.5 sm:grid-cols-[1fr_auto_auto]"
-            >
-              <div className="flex items-center gap-2 rounded-xl bg-surface-card px-3 py-2">
-                <Search className="h-4 w-4 shrink-0 text-zinc-400" />
-                <input
-                  type="text"
-                  aria-label="Search tents, chairs, catering or vendor"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search German tents, banquet chairs, biryani handis..."
-                  className="w-full bg-transparent text-xs text-brand-ink placeholder:text-zinc-400 focus:outline-none sm:text-sm"
-                />
-              </div>
+            {/* Trust Micro-Chips */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Badge tone="success" className="bg-white/95">
+                <BadgeCheck className="h-3.5 w-3.5" />
+                APPROVED VENDORS
+              </Badge>
+              <Badge tone="teal" className="bg-white/95">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                KYC VERIFIED
+              </Badge>
+              <Badge tone="warning" className="bg-white/95">
+                <Zap className="h-3.5 w-3.5" />
+                LIVE DATE BUFFERS
+              </Badge>
+            </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl bg-surface-card px-3 py-2 text-xs">
-                <Calendar className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <Link to="/search">
+                <Button size="sm">
+                  Explore Nearby Rentals
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              {status !== 'authenticated' ? (
+                <Link to="/register/vendor">
+                  <Button variant="outline" size="sm" className="bg-white/90">
+                    Partner as a Vendor
+                  </Button>
+                </Link>
+              ) : user?.role === 'VENDOR' ? (
+                <Link to="/vendor">
+                  <Button variant="outline" size="sm" className="bg-white/90">
+                    Go to Vendor Hub
+                  </Button>
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Floating Integrated Search Strip */}
+        <form
+          onSubmit={handleHeroSearch}
+          className="relative z-20 mx-3 -mt-7 grid gap-2.5 rounded-2xl border border-border-subtle bg-surface-card p-3 shadow-lg sm:mx-6 lg:grid-cols-[1.1fr_1.1fr_1.4fr_auto] lg:items-center"
+        >
+          <button
+            type="button"
+            onClick={() => setLocationModalOpen(true)}
+            className="flex items-center gap-2.5 rounded-xl border border-border-subtle bg-surface-canvas px-3.5 py-2.5 text-left transition-colors hover:border-brand-primary cursor-pointer"
+          >
+            <MapPin className="h-4 w-4 shrink-0 text-brand-primary" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                Location
+              </p>
+              <p className="truncate text-xs font-bold text-brand-ink">
+                {locality}, {city}
+              </p>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-2">
+            <Calendar className="h-4 w-4 shrink-0 text-brand-primary" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                Event Dates
+              </p>
+              <div className="flex items-center gap-1 text-xs font-semibold text-brand-ink">
                 <input
                   type="date"
                   aria-label="Hero event start date"
@@ -216,7 +349,7 @@ export function CustomerHomePage() {
                       eventEndDate < e.target.value ? e.target.value : eventEndDate,
                     )
                   }
-                  className="bg-transparent font-medium text-brand-ink focus:outline-none"
+                  className="w-full min-w-0 bg-transparent focus:outline-none"
                 />
                 <span className="text-zinc-400">–</span>
                 <input
@@ -225,87 +358,37 @@ export function CustomerHomePage() {
                   min={eventStartDate}
                   value={eventEndDate}
                   onChange={(e) => setDates(eventStartDate, e.target.value)}
-                  className="bg-transparent font-medium text-brand-ink focus:outline-none"
+                  className="w-full min-w-0 bg-transparent focus:outline-none"
                 />
               </div>
-
-              <Button type="submit" className="w-full sm:w-auto">
-                Search Rentals
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </form>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <Link to="/search">
-                <Button variant="outline" size="sm">
-                  Explore Nearby Rentals
-                </Button>
-              </Link>
-              <Button variant="outline" size="sm" onClick={() => setLocationModalOpen(true)}>
-                <MapPin className="h-4 w-4 text-brand-primary" />
-                {locality}, {city}
-              </Button>
-              {status !== 'authenticated' ? (
-                <Link to="/register/vendor">
-                  <Button variant="ghost" size="sm">
-                    Partner as a Vendor
-                  </Button>
-                </Link>
-              ) : user?.role === 'VENDOR' ? (
-                <Link to="/vendor">
-                  <Button variant="ghost" size="sm">
-                    Go to Vendor Hub
-                  </Button>
-                </Link>
-              ) : null}
             </div>
           </div>
 
-          {/* Curated Visual & Live Marketplace Snapshot */}
-          <div className="space-y-3 rounded-2xl border border-border-subtle bg-brand-primary-soft/45 p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-brand-primary">
-                Live Venue Coverage
-              </span>
-              <Badge tone="teal">{city}</Badge>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Card className="bg-surface-card p-4">
-                <p className="text-xs font-medium text-zinc-500">Approved Nearby</p>
-                <p className="mt-1 font-mono text-2xl font-extrabold text-brand-ink">
-                  {nearbyQuery.isLoading ? '…' : (nearbyQuery.data?.meta.total ?? 0)}
-                </p>
-                <p className="text-[11px] text-zinc-500">Delivering to your pin</p>
-              </Card>
-              <Card className="bg-surface-card p-4">
-                <p className="text-xs font-medium text-zinc-500">Equipment Categories</p>
-                <p className="mt-1 font-mono text-2xl font-extrabold text-brand-primary">
-                  {categoriesQuery.isLoading ? '…' : (categoriesQuery.data?.length ?? 0)}
-                </p>
-                <p className="text-[11px] text-zinc-500">Tents, Seating, Power &amp; AV</p>
-              </Card>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-1 text-center text-[11px] font-medium text-zinc-700">
-              <div className="rounded-xl border border-border-subtle bg-surface-card px-2 py-2.5">
-                <Tent className="mx-auto mb-1 h-4 w-4 text-brand-primary" />
-                Pandals &amp; Stages
-              </div>
-              <div className="rounded-xl border border-border-subtle bg-surface-card px-2 py-2.5">
-                <Utensils className="mx-auto mb-1 h-4 w-4 text-brand-secondary" />
-                Catering Gear
-              </div>
-              <div className="rounded-xl border border-border-subtle bg-surface-card px-2 py-2.5">
-                <LampCeiling className="mx-auto mb-1 h-4 w-4 text-brand-accent" />
-                Lights &amp; Sound
-              </div>
+          <div className="flex items-center gap-2.5 rounded-xl border border-border-subtle bg-surface-canvas px-3.5 py-2.5">
+            <Search className="h-4 w-4 shrink-0 text-zinc-400" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                What are you looking for?
+              </p>
+              <input
+                type="text"
+                aria-label="Search tents, chairs, catering or vendor"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tents, chairs, tables, lighting, etc."
+                className="w-full bg-transparent text-xs font-medium text-brand-ink placeholder:text-zinc-400 focus:outline-none"
+              />
             </div>
           </div>
-        </div>
+
+          <Button type="submit" size="lg" className="w-full lg:w-auto">
+            <Search className="h-4 w-4" />
+            Search Equipment
+          </Button>
+        </form>
       </section>
 
-      {/* Horizontal Equipment Category Ribbon */}
+      {/* Pastel Equipment Category Strip */}
       <section aria-labelledby="categories-heading" className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -313,7 +396,7 @@ export function CustomerHomePage() {
               Browse by Equipment Category
             </h2>
             <p className="text-xs text-zinc-500">
-              Jump straight to verified partners stocking your required gear.
+              Explore {categoriesQuery.data?.length ?? 0} verified rental equipment categories
             </p>
           </div>
           <Link to="/search" className="text-xs font-semibold text-brand-primary hover:underline">
@@ -324,7 +407,7 @@ export function CustomerHomePage() {
         {categoriesQuery.isLoading ? (
           <div className="flex gap-3 overflow-x-auto pb-2">
             {Array.from({ length: 8 }).map((_, idx) => (
-              <Skeleton key={idx} className="h-24 w-32 shrink-0 rounded-2xl" />
+              <Skeleton key={idx} className="h-24 w-40 shrink-0 rounded-2xl" />
             ))}
           </div>
         ) : categoriesQuery.isError ? (
@@ -334,20 +417,24 @@ export function CustomerHomePage() {
           />
         ) : categoriesQuery.data && categoriesQuery.data.length > 0 ? (
           <div className="no-scrollbar flex gap-3 overflow-x-auto pb-2">
-            {categoriesQuery.data.map((cat) => {
+            {categoriesQuery.data.map((cat, idx) => {
               const Icon = CATEGORY_ICON_MAP[cat.iconName] || Tent;
+              const pastelClass = CATEGORY_PASTELS[idx % CATEGORY_PASTELS.length];
               return (
                 <button
                   key={cat._id}
                   type="button"
                   onClick={() => navigate(`/search?categoryId=${cat._id}`)}
-                  className="group flex w-34 shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface-card p-4 text-center shadow-2xs transition-all hover:border-brand-primary hover:bg-brand-primary-soft/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
+                  className={`group flex w-44 shrink-0 items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-brand-primary/50 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer ${pastelClass}`}
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary-soft text-brand-primary transition-transform group-hover:scale-105">
-                    <Icon className="h-5 w-5" />
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/90 text-brand-primary shadow-2xs">
+                      <Icon className="h-4.5 w-4.5" />
+                    </div>
+                    <p className="truncate text-xs font-bold text-brand-ink">{cat.name}</p>
                   </div>
-                  <span className="line-clamp-1 text-xs font-semibold text-brand-ink">
-                    {cat.name}
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-zinc-500 shadow-2xs transition-colors group-hover:bg-brand-primary group-hover:text-white">
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 </button>
               );
@@ -366,16 +453,14 @@ export function CustomerHomePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="nearby-vendors-heading" className="text-lg font-bold text-brand-ink sm:text-xl">
-              Approved Tent Houses Near {locality}
+              Nearby Vendors near {locality}
             </h2>
             <p className="text-xs text-zinc-500">
-              Filtered strictly to approved vendors whose delivery radius covers your event venue.
+              Trusted approved tent houses delivering within your selected event area
             </p>
           </div>
-          <Link to="/search">
-            <Button variant="outline" size="sm">
-              Explore &amp; Filter All
-            </Button>
+          <Link to="/search" className="text-xs font-semibold text-brand-primary hover:underline">
+            View All Vendors →
           </Link>
         </div>
 
@@ -387,7 +472,7 @@ export function CustomerHomePage() {
             onRetry={() => void nearbyQuery.refetch()}
           />
         ) : nearbyQuery.data && nearbyQuery.data.items.length > 0 ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {nearbyQuery.data.items.map((vendor) => (
               <VendorDiscoveryCard key={vendor._id} vendor={vendor} />
             ))}
@@ -402,123 +487,166 @@ export function CustomerHomePage() {
         )}
       </section>
 
-      {/* Featured Event Packages */}
-      {featuredQuery.data && featuredQuery.data.featuredPackages.length > 0 && (
-        <section aria-labelledby="featured-packages-heading" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2
-                id="featured-packages-heading"
-                className="text-lg font-bold text-brand-ink sm:text-xl"
-              >
-                Curated Event Packages
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Complete wedding, sangeet, and corporate setups bundled by verified vendors.
-              </p>
-            </div>
-            <Link to="/search" className="text-xs font-semibold text-brand-primary hover:underline">
-              Browse Vendors →
-            </Link>
-          </div>
-          <div className="grid gap-5 md:grid-cols-3">
-            {featuredQuery.data.featuredPackages.map((pkg) => (
-              <Link
-                key={pkg._id}
-                to={pkg.vendor ? `/vendors/${pkg.vendor.slug}#packages` : '/search'}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-card shadow-2xs transition-all hover:border-brand-primary/50 hover:shadow-sm"
-              >
-                <div className="relative aspect-[16/9] overflow-hidden bg-zinc-100">
-                  <EquipmentImage src={pkg.imageUrl} alt={pkg.name} className="h-full w-full" />
-                  <Badge tone="primary" className="absolute left-3 top-3 bg-white/95">
-                    <Package className="h-3 w-3" />
-                    {pkg.eventType} • {pkg.guestCapacity} Guests
-                  </Badge>
-                </div>
-                <div className="flex flex-1 flex-col justify-between p-4">
+      {/* Featured Equipment & Event Packages Dual Showcase */}
+      {featuredQuery.data &&
+        (featuredQuery.data.featuredEquipment.length > 0 ||
+          featuredQuery.data.featuredPackages.length > 0) && (
+          <section className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+            {/* Featured Equipment */}
+            {featuredQuery.data.featuredEquipment.length > 0 && (
+              <div aria-labelledby="featured-equipment-heading" className="space-y-4">
+                <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="font-display text-base font-bold text-brand-ink group-hover:text-brand-primary">
-                      {pkg.name}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-600">
-                      {pkg.description}
-                    </p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
-                    <span className="tabular-nums-money font-bold text-brand-ink">
-                      {formatPaiseToINR(pkg.packageDailyRatePaise)}
-                      <span className="font-sans font-normal text-zinc-500">/day</span>
-                    </span>
-                    <span className="truncate font-medium text-zinc-500">
-                      {pkg.vendor?.businessName}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Featured Rental Equipment */}
-      {featuredQuery.data && featuredQuery.data.featuredEquipment.length > 0 && (
-        <section aria-labelledby="featured-equipment-heading" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2
-                id="featured-equipment-heading"
-                className="text-lg font-bold text-brand-ink sm:text-xl"
-              >
-                Popular Rental Equipment
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Individual items checked against your selected dates and vendor buffer policies.
-              </p>
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {featuredQuery.data.featuredEquipment.map((item) => (
-              <Link
-                key={item._id}
-                to={item.vendor ? `/vendors/${item.vendor.slug}` : '/search'}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-card shadow-2xs transition-all hover:border-brand-primary/50 hover:shadow-sm"
-              >
-                <div className="aspect-[4/3] overflow-hidden bg-zinc-100">
-                  <EquipmentImage src={item.imageUrl} alt={item.name} className="h-full w-full" />
-                </div>
-                <div className="flex flex-1 flex-col justify-between p-3.5">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-brand-primary">
-                      {item.categoryName}
-                    </span>
-                    <h3 className="mt-0.5 line-clamp-2 text-sm font-bold text-brand-ink group-hover:text-brand-primary">
-                      {item.name}
-                    </h3>
-                    <p className="mt-1 truncate text-xs text-zinc-500">
-                      {item.vendor?.businessName}
-                    </p>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5 text-xs">
-                    <span className="tabular-nums-money font-bold text-brand-ink">
-                      {formatPaiseToINR(item.dailyRatePaise)}
-                      <span className="font-sans font-normal text-zinc-500">/{item.unitLabel}</span>
-                    </span>
-                    <Badge
-                      tone={
-                        item.availableQuantityForDates >= item.minOrderQuantity
-                          ? 'success'
-                          : 'danger'
-                      }
+                    <h2
+                      id="featured-equipment-heading"
+                      className="text-lg font-bold text-brand-ink sm:text-xl"
                     >
-                      {item.availableQuantityForDates} left
-                    </Badge>
+                      Featured Equipment
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      Date-checked stock from nearby approved shops
+                    </p>
                   </div>
+                  <Link
+                    to="/search"
+                    className="text-xs font-semibold text-brand-primary hover:underline"
+                  >
+                    Explore All Equipment →
+                  </Link>
                 </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  {featuredQuery.data.featuredEquipment.slice(0, 4).map((item) => {
+                    const isAvail = item.availableQuantityForDates >= item.minOrderQuantity;
+                    return (
+                      <Card
+                        key={item._id}
+                        className="group flex flex-col justify-between overflow-hidden p-3 transition-all hover:border-brand-primary/50"
+                      >
+                        <div>
+                          <Link
+                            to={item.vendor ? `/vendors/${item.vendor.slug}` : '/search'}
+                            className="block aspect-[4/3] overflow-hidden rounded-xl bg-zinc-100"
+                          >
+                            <EquipmentImage
+                              src={item.imageUrl}
+                              alt={item.name}
+                              fallbackHint={`${item.categoryName} ${item.name}`}
+                              className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </Link>
+                          <div className="mt-2.5 space-y-0.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-primary">
+                              {item.categoryName}
+                            </span>
+                            <Link to={item.vendor ? `/vendors/${item.vendor.slug}` : '/search'}>
+                              <h3 className="line-clamp-1 text-sm font-bold text-brand-ink hover:text-brand-primary">
+                                {item.name}
+                              </h3>
+                            </Link>
+                            <p className="tabular-nums-money text-xs font-extrabold text-brand-ink">
+                              {formatPaiseToINR(item.dailyRatePaise)}
+                              <span className="font-sans font-normal text-zinc-500">
+                                /{item.unitLabel}/day
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+                          <Badge tone={isAvail ? 'success' : 'danger'} className="text-[10px]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isAvail ? 'bg-emerald-600' : 'bg-red-600'
+                              }`}
+                            />
+                            {isAvail ? `${item.availableQuantityForDates} left` : 'Unavailable'}
+                          </Badge>
+
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!isAvail}
+                            onClick={() => handleQuickAddEquipment(item)}
+                            className="h-7 px-2.5 text-[11px]"
+                          >
+                            <ShoppingCart className="h-3 w-3" />
+                            Add to Cart
+                          </Button>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Curated Event Packages */}
+            {featuredQuery.data.featuredPackages.length > 0 && (
+              <div aria-labelledby="featured-packages-heading" className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2
+                      id="featured-packages-heading"
+                      className="text-lg font-bold text-brand-ink sm:text-xl"
+                    >
+                      Event Packages
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      Bundled wedding, stage &amp; corporate setups
+                    </p>
+                  </div>
+                  <Link
+                    to="/search"
+                    className="text-xs font-semibold text-brand-primary hover:underline"
+                  >
+                    View All Packages →
+                  </Link>
+                </div>
+
+                <div className="grid gap-3.5">
+                  {featuredQuery.data.featuredPackages.slice(0, 3).map((pkg) => (
+                    <Link
+                      key={pkg._id}
+                      to={pkg.vendor ? `/vendors/${pkg.vendor.slug}#packages` : '/search'}
+                      className="group flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface-card p-3 transition-all hover:border-brand-primary/50 hover:shadow-xs sm:flex-row sm:items-center"
+                    >
+                      <div className="h-24 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:w-32">
+                        <EquipmentImage
+                          src={pkg.imageUrl}
+                          alt={pkg.name}
+                          fallbackHint={`${pkg.eventType} ${pkg.name} wedding pandal`}
+                          className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Badge tone="primary" className="text-[10px]">
+                          <Package className="h-3 w-3" />
+                          {pkg.eventType} • {pkg.guestCapacity} Guests
+                        </Badge>
+                        <h3 className="truncate font-display text-sm font-bold text-brand-ink group-hover:text-brand-primary">
+                          {pkg.name}
+                        </h3>
+                        <p className="line-clamp-1 text-xs text-zinc-500">
+                          {pkg.vendor?.businessName || 'Verified Partner'}
+                        </p>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="tabular-nums-money text-xs font-extrabold text-brand-ink">
+                            From {formatPaiseToINR(pkg.packageDailyRatePaise)}
+                            <span className="font-sans font-normal text-zinc-500">/day</span>
+                          </span>
+                          <span className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-brand-primary group-hover:bg-brand-primary group-hover:text-white">
+                            View Package
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
       {/* How TentKart Works */}
       <section aria-labelledby="how-it-works-heading" className="space-y-4">
@@ -576,6 +704,27 @@ export function CustomerHomePage() {
           })}
         </Card>
       </section>
+
+      <SwitchVendorModal
+        open={Boolean(pendingSwitch)}
+        existingVendorName={pendingSwitch?.existingVendorName || ''}
+        newVendorName={pendingSwitch?.newVendorName || ''}
+        onCancel={() => setPendingSwitch(null)}
+        onConfirmReplace={() => {
+          if (pendingSwitch) {
+            replaceCartWithItem(pendingSwitch.vendor, pendingSwitch.item, {
+              startDate: eventStartDate,
+              endDate: eventEndDate,
+            });
+            pushToast({
+              variant: 'success',
+              title: 'Cart replaced',
+              description: `Added ${pendingSwitch.item.name} from ${pendingSwitch.newVendorName}.`,
+            });
+            setPendingSwitch(null);
+          }
+        }}
+      />
 
       <LocationPickerModal open={locationModalOpen} onClose={() => setLocationModalOpen(false)} />
     </div>

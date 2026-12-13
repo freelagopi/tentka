@@ -1,28 +1,41 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Edit3, Plus, Search, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  Download,
+  Edit3,
+  History,
+  Package,
+  Plus,
+  Search,
+  Upload,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EquipmentImage } from '@/features/marketplace/components/EquipmentImage';
 import { fetchCategories } from '@/features/marketplace/marketplaceApi';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { extractApiErrorMessage } from '@/lib/axios';
 import { formatPaiseToINR } from '@/lib/format';
 import { useToastStore } from '@/stores/useToastStore';
 import {
   archiveVendorEquipment,
   createVendorEquipment,
+  fetchVendorDashboard,
   fetchVendorEquipmentList,
   updateVendorEquipment,
   uploadVendorPublicImage,
@@ -54,6 +67,11 @@ export function VendorEquipmentPage() {
   const categoriesQuery = useQuery({
     queryKey: ['marketplace-categories'],
     queryFn: fetchCategories,
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: ['vendor-dashboard'],
+    queryFn: fetchVendorDashboard,
   });
 
   const listQuery = useQuery({
@@ -214,186 +232,444 @@ export function VendorEquipmentPage() {
     }
   };
 
+  const handleExportCsv = () => {
+    const items = listQuery.data?.items || [];
+    if (items.length === 0) {
+      pushToast({ variant: 'info', title: 'No equipment rows to export' });
+      return;
+    }
+    const headers = ['Name', 'Category', 'DailyRateINR', 'DepositINR', 'TotalStock', 'Status'];
+    const rows = items.map((item) => {
+      const cat =
+        typeof item.categoryId === 'string' ? 'Equipment' : item.categoryId?.name || 'Equipment';
+      const st = item.isDeleted ? 'Archived' : item.isAvailable ? 'Available' : 'Paused';
+      return [
+        `"${item.name.replace(/"/g, '""')}"`,
+        `"${cat.replace(/"/g, '""')}"`,
+        (item.dailyRatePaise / 100).toFixed(2),
+        (item.securityDepositPaise / 100).toFixed(2),
+        item.totalQuantity,
+        st,
+      ].join(',');
+    });
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tentkart-equipment-catalogue.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast({ variant: 'success', title: `Exported ${items.length} SKU row(s)` });
+  };
+
+  const counts = dashboardQuery.data?.counts;
+  const warnings = dashboardQuery.data?.inventoryWarnings || [];
+  const recentChanges = dashboardQuery.data?.recentCatalogueChanges || [];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-brand-ink">Equipment Catalogue</h2>
-          <p className="text-xs text-zinc-500">
-            Manage rental SKUs, buffer days, deposits, and concurrency-safe stock levels.
-          </p>
+    <div className="space-y-6 pb-8">
+      {/* Header Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-border-subtle bg-surface-warm p-6 shadow-2xs">
+        <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-80 lg:block">
+          <img
+            src="/images/hero-pavilion.jpg"
+            alt=""
+            className="h-full w-full object-cover object-center opacity-85"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FDF8F2] via-[#FDF8F2]/80 to-transparent" />
         </div>
-        <Button onClick={openCreateModal}>
-          <Plus className="h-4 w-4" />
-          Add Equipment
-        </Button>
+
+        <div className="relative z-10 max-w-3xl space-y-3">
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-brand-primary">
+            {dashboardQuery.data?.vendor.businessName || 'INVENTORY CATALOGUE'}
+          </span>
+          <h2 className="text-2xl font-extrabold text-brand-ink sm:text-3xl">
+            Equipment Catalogue
+          </h2>
+          <p className="text-xs text-zinc-600">
+            Manage rental SKUs, buffer days, security deposits, and concurrency-safe stock levels.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button size="sm" onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Add Equipment
+            </Button>
+            <Button variant="outline" size="sm" className="bg-white/95" onClick={handleExportCsv}>
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+            <div className="relative min-w-52 flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+              <input
+                type="text"
+                aria-label="Search vendor equipment"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search equipment..."
+                className="h-9 w-full rounded-xl border border-border-subtle bg-white pl-9 pr-3 text-xs focus:border-brand-primary focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Pastel Summary Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="flex items-center gap-3.5 border-teal-100 bg-teal-50/55 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-secondary shadow-2xs">
+            <Package className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-extrabold text-brand-ink">
+              {counts?.totalActiveEquipment ?? listQuery.data?.meta.total ?? 0}
+            </p>
+            <p className="text-xs text-zinc-600">Total Active SKUs</p>
+          </div>
+        </Card>
+
+        <Card className="flex items-center gap-3.5 border-emerald-100 bg-emerald-50/55 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-2xs">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-extrabold text-brand-ink">
+              {counts?.availableEquipmentCount ?? 0}
+            </p>
+            <p className="text-xs text-zinc-600">Available for Booking</p>
+          </div>
+        </Card>
+
+        <Card className="flex items-center gap-3.5 border-orange-100 bg-orange-50/55 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-primary shadow-2xs">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-extrabold text-brand-ink">
+              {counts?.unavailableEquipmentCount ?? 0}
+            </p>
+            <p className="text-xs text-zinc-600">Paused / Unavailable</p>
+          </div>
+        </Card>
+
+        <Card className="flex items-center gap-3.5 border-violet-100 bg-violet-50/55 p-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-violet-700 shadow-2xs">
+            <Archive className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-extrabold text-brand-ink">
+              {counts?.archivedEquipmentCount ?? 0}
+            </p>
+            <p className="text-xs text-zinc-600">Archived Items</p>
+          </div>
+        </Card>
       </div>
 
-      {/* Filters Toolbar */}
-      <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-400" />
-          <input
-            type="text"
-            aria-label="Search vendor equipment"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
+      {/* Category Filter Pills + Status/Sort */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryId('');
               setPage(1);
             }}
-            placeholder="Search equipment name..."
-            className="h-10 w-full rounded-xl border border-border-subtle bg-surface-canvas pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
-          />
-        </div>
-
-        <select
-          aria-label="Filter by category"
-          value={categoryId}
-          onChange={(e) => {
-            setCategoryId(e.target.value);
-            setPage(1);
-          }}
-          className="h-10 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-sm"
-        >
-          <option value="">All Categories</option>
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              categoryId === ''
+                ? 'bg-brand-primary text-white'
+                : 'border border-border-subtle bg-surface-card text-zinc-700 hover:bg-zinc-50'
+            }`}
+          >
+            All Categories
+          </button>
           {categoriesQuery.data?.map((c) => (
-            <option key={c._id} value={c._id}>
+            <button
+              key={c._id}
+              type="button"
+              onClick={() => {
+                setCategoryId(c._id);
+                setPage(1);
+              }}
+              className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                categoryId === c._id
+                  ? 'bg-brand-primary text-white'
+                  : 'border border-border-subtle bg-surface-card text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
               {c.name}
-            </option>
+            </button>
           ))}
-        </select>
-
-        <select
-          aria-label="Filter by status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as typeof status);
-            setPage(1);
-          }}
-          className="h-10 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-sm"
-        >
-          <option value="active">Status: Active</option>
-          <option value="unavailable">Status: Paused / Unavailable</option>
-          <option value="archived">Status: Archived</option>
-          <option value="all">Status: All</option>
-        </select>
-
-        <select
-          aria-label="Sort equipment"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as typeof sort)}
-          className="h-10 rounded-xl border border-border-subtle bg-surface-canvas px-3 text-sm"
-        >
-          <option value="newest">Sort: Recently Updated</option>
-          <option value="name">Sort: Name (A–Z)</option>
-          <option value="rate_asc">Sort: Rate Low–High</option>
-          <option value="rate_desc">Sort: Rate High–Low</option>
-          <option value="stock_asc">Sort: Lowest Stock</option>
-        </select>
-      </Card>
-
-      {/* Catalogue Listing */}
-      {listQuery.isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
         </div>
-      ) : listQuery.isError ? (
-        <ErrorState
-          title="Unable to load equipment catalogue"
-          onRetry={() => void listQuery.refetch()}
-        />
-      ) : listQuery.data && listQuery.data.items.length > 0 ? (
-        <div className="space-y-4">
-          <div className="grid gap-4">
-            {listQuery.data.items.map((item) => {
-              const catName =
-                typeof item.categoryId === 'string'
-                  ? 'Equipment'
-                  : item.categoryId?.name || 'Equipment';
-              return (
-                <Card
-                  key={item._id}
-                  className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-start gap-4">
-                    <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-zinc-100">
-                      <EquipmentImage
-                        src={item.images?.[0]?.url}
-                        alt={item.name}
-                        className="h-full w-full"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold uppercase text-brand-primary">
-                          {catName}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as typeof status);
+              setPage(1);
+            }}
+            className="h-9 rounded-xl border border-border-subtle bg-surface-card px-3 text-xs font-medium"
+          >
+            <option value="active">Status: Active</option>
+            <option value="unavailable">Status: Paused / Unavailable</option>
+            <option value="archived">Status: Archived</option>
+            <option value="all">Status: All</option>
+          </select>
+
+          <select
+            aria-label="Sort equipment"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+            className="h-9 rounded-xl border border-border-subtle bg-surface-card px-3 text-xs font-medium"
+          >
+            <option value="newest">Sort: Recently Updated</option>
+            <option value="name">Sort: Name (A–Z)</option>
+            <option value="rate_asc">Sort: Rate Low–High</option>
+            <option value="rate_desc">Sort: Rate High–Low</option>
+            <option value="stock_asc">Sort: Lowest Stock</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Catalogue Table + Real Quick Insights Sidebar */}
+      <div className="grid gap-6 xl:grid-cols-[1fr_310px] xl:items-start">
+        <div className="min-w-0 space-y-4">
+          {listQuery.isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          ) : listQuery.isError ? (
+            <ErrorState
+              title="Unable to load equipment catalogue"
+              onRetry={() => void listQuery.refetch()}
+            />
+          ) : listQuery.data && listQuery.data.items.length > 0 ? (
+            <div className="space-y-4">
+              {/* Desktop Table */}
+              <Card className="hidden overflow-x-auto p-0 md:block">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-surface-canvas text-zinc-500">
+                      <th className="px-4 py-3 font-semibold">Equipment</th>
+                      <th className="px-4 py-3 font-semibold">Category</th>
+                      <th className="px-4 py-3 font-semibold">Daily Rate</th>
+                      <th className="px-4 py-3 font-semibold">Inventory</th>
+                      <th className="px-4 py-3 font-semibold">Buffers</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {listQuery.data.items.map((item) => {
+                      const catName =
+                        typeof item.categoryId === 'string'
+                          ? 'Equipment'
+                          : item.categoryId?.name || 'Equipment';
+                      return (
+                        <tr key={item._id} className="hover:bg-zinc-50/70">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
+                                <EquipmentImage
+                                  src={item.images?.[0]?.url}
+                                  alt={item.name}
+                                  fallbackHint={`${catName} ${item.name}`}
+                                  className="h-full w-full"
+                                />
+                              </div>
+                              <div>
+                                <p className="font-bold text-brand-ink">{item.name}</p>
+                                <p className="text-[11px] text-zinc-500">
+                                  Min {item.minOrderQuantity} {item.unitLabel} • Dep{' '}
+                                  {formatPaiseToINR(item.securityDepositPaise)}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge tone="primary">{catName}</Badge>
+                          </td>
+                          <td className="px-4 py-3 font-mono font-bold text-brand-ink">
+                            {formatPaiseToINR(item.dailyRatePaise)}
+                            <span className="font-sans font-normal text-zinc-500">/day</span>
+                          </td>
+                          <td className="px-4 py-3 font-mono font-semibold text-brand-ink">
+                            {item.totalQuantity}
+                          </td>
+                          <td className="px-4 py-3 text-zinc-600">
+                            {item.setupBufferDays}d / {item.pickupBufferDays}d
+                          </td>
+                          <td className="px-4 py-3">
+                            {item.isDeleted ? (
+                              <Badge tone="danger">Archived</Badge>
+                            ) : item.isAvailable ? (
+                              <Badge tone="success">Available</Badge>
+                            ) : (
+                              <Badge tone="warning">Paused</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {!item.isDeleted && (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openEditModal(item)}
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                  Edit
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={`Archive ${item.name}`}
+                                  onClick={() => setArchiveTarget(item)}
+                                >
+                                  <Archive className="h-3.5 w-3.5 text-red-700" />
+                                </Button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </Card>
+
+              {/* Mobile Stacked Cards */}
+              <div className="grid gap-3 md:hidden">
+                {listQuery.data.items.map((item) => {
+                  const catName =
+                    typeof item.categoryId === 'string'
+                      ? 'Equipment'
+                      : item.categoryId?.name || 'Equipment';
+                  return (
+                    <Card key={item._id} className="space-y-3 p-4">
+                      <div className="flex items-start gap-3">
+                        <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-zinc-100">
+                          <EquipmentImage
+                            src={item.images?.[0]?.url}
+                            alt={item.name}
+                            fallbackHint={`${catName} ${item.name}`}
+                            className="h-full w-full"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Badge tone="primary">{catName}</Badge>
+                          <h3 className="font-bold text-brand-ink">{item.name}</h3>
+                          <p className="text-xs text-zinc-500">
+                            Stock {item.totalQuantity} • {item.setupBufferDays}d/
+                            {item.pickupBufferDays}d buffer
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-border-subtle pt-3">
+                        <span className="tabular-nums-money font-bold text-brand-ink">
+                          {formatPaiseToINR(item.dailyRatePaise)}/day
                         </span>
-                        {item.isDeleted ? (
-                          <Badge tone="danger">Archived</Badge>
-                        ) : item.isAvailable ? (
-                          <Badge tone="success">Active</Badge>
-                        ) : (
-                          <Badge tone="warning">Paused</Badge>
+                        {!item.isDeleted && (
+                          <div className="flex gap-2">
+                            <Button variant="outline" size="sm" onClick={() => openEditModal(item)}>
+                              <Edit3 className="h-3.5 w-3.5" /> Edit
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Archive ${item.name}`}
+                              onClick={() => setArchiveTarget(item)}
+                            >
+                              <Archive className="h-3.5 w-3.5 text-red-700" />
+                            </Button>
+                          </div>
                         )}
                       </div>
-                      <h3 className="text-base font-bold text-brand-ink">{item.name}</h3>
-                      <p className="text-xs text-zinc-500">
-                        Stock: <strong>{item.totalQuantity}</strong> {item.unitLabel}(s) • Min
-                        order: {item.minOrderQuantity} • Buffers: {item.setupBufferDays}d setup /{' '}
-                        {item.pickupBufferDays}d pickup
-                      </p>
-                    </div>
-                  </div>
+                    </Card>
+                  );
+                })}
+              </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
-                    <div className="text-right">
-                      <p className="tabular-nums-money text-base font-bold text-brand-ink">
-                        {formatPaiseToINR(item.dailyRatePaise)}
-                        <span className="font-sans text-xs font-normal text-zinc-500">/day</span>
-                      </p>
-                      <p className="text-[11px] text-zinc-500">
-                        Deposit: {formatPaiseToINR(item.securityDepositPaise)}
-                      </p>
-                    </div>
-
-                    {!item.isDeleted && (
-                      <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={() => openEditModal(item)}>
-                          <Edit3 className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Archive ${item.name}`}
-                          onClick={() => setArchiveTarget(item)}
-                        >
-                          <Archive className="h-3.5 w-3.5 text-red-700" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-
-          <PaginationBar
-            page={listQuery.data.meta.page}
-            totalPages={listQuery.data.meta.totalPages}
-            totalItems={listQuery.data.meta.total}
-            onPageChange={setPage}
-          />
+              <PaginationBar
+                page={listQuery.data.meta.page}
+                totalPages={listQuery.data.meta.totalPages}
+                totalItems={listQuery.data.meta.total}
+                onPageChange={setPage}
+              />
+            </div>
+          ) : (
+            <EmptyState
+              title="No equipment matches this view"
+              description="Add rental chairs, tents, shamianas, lighting, or generators to your shop catalogue."
+              actionLabel="Add First Equipment"
+              onAction={openCreateModal}
+            />
+          )}
         </div>
-      ) : (
-        <EmptyState
-          title="No equipment matches this view"
-          description="Add rental chairs, tents, shamianas, lighting, or generators to your shop catalogue."
-          actionLabel="Add First Equipment"
-          onAction={openCreateModal}
-        />
-      )}
+
+        {/* Quick Insights Sidebar (100% Real DB Data Only) */}
+        <aside className="space-y-4">
+          <Card className="space-y-3 p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-bold text-brand-ink">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                Low Stock Alerts
+              </h3>
+              <Link
+                to="/vendor/calendar"
+                className="text-xs font-semibold text-brand-primary hover:underline"
+              >
+                Calendar →
+              </Link>
+            </div>
+            {warnings.length === 0 ? (
+              <p className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+                All active items have healthy stock across the next 14 days.
+              </p>
+            ) : (
+              <ul className="space-y-2 text-xs">
+                {warnings.slice(0, 4).map((w) => (
+                  <li
+                    key={w.equipmentId}
+                    className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5"
+                  >
+                    <p className="font-semibold text-brand-ink">{w.equipmentName}</p>
+                    <p className="mt-0.5 text-[11px] text-amber-900">{w.message}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-brand-ink">
+              <History className="h-4 w-4 text-brand-secondary" />
+              Recent Catalogue Activity
+            </h3>
+            {recentChanges.length === 0 ? (
+              <p className="text-xs text-zinc-500">No recent catalogue edits recorded.</p>
+            ) : (
+              <ul className="divide-y divide-border-subtle text-xs">
+                {recentChanges.slice(0, 5).map((ch, idx) => (
+                  <li key={`${ch.entityId}-${idx}`} className="py-2">
+                    <p className="font-semibold text-brand-ink">
+                      {ch.label || ch.action.replace(/_/g, ' ')}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      {new Date(ch.createdAt).toLocaleDateString('en-IN')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </aside>
+      </div>
 
       {/* Add / Edit Equipment Modal */}
       <Modal
@@ -562,7 +838,7 @@ export function VendorEquipmentPage() {
               value={specsText}
               onChange={(e) => setSpecsText(e.target.value)}
               placeholder={'Footprint: 20 x 20 ft\nCapacity: 60 Seated'}
-              className="w-full rounded-xl border border-border-subtle p-2.5 text-xs font-mono"
+              className="w-full rounded-xl border border-border-subtle p-2.5 font-mono text-xs"
             />
           </div>
 
@@ -586,7 +862,6 @@ export function VendorEquipmentPage() {
         </form>
       </Modal>
 
-      {/* Archive Confirmation Modal */}
       <ConfirmDialog
         open={Boolean(archiveTarget)}
         onClose={() => setArchiveTarget(null)}
